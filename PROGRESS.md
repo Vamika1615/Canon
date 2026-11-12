@@ -2,7 +2,12 @@
 
 _Update after every milestone. Newest first._
 
-## Status: Canon (C1 + C2) on branch `canon`: the catalogue is the product, supplier sheets are the way in
+## Status: Canon (C1–C3) on main: the catalogue is the product, supplier sheets are the way in
+
+### Done: C3, one Hotels page (2026-11-13)
+- **Navigation:** the separate *All hotels* tab is gone, and *Agent search* is renamed **Hotels**. Catalogue is now Import sheets · Hotels · Tours · Uncertain matches; `/catalogue` redirects to `/hotels`.
+- **Sheets fold into the search:** `/api/hotels/search` now adds each ranked hotel's sheet suppliers and rate count (shown as a **Sheet rates** badge), and lists hotels that only a sheet knows about under the ranked ones. Those hotels have no supplier offers for the search dates, so they aren't ranked.
+- **Find any hotel:** a name search on the Hotels page covers the whole catalogue (every area, plus sheet-added hotels), replacing the old All hotels list.
 
 ### Done: C1 + C2, Canon (2026-11-12)
 The team decided the catalogue is the product and Remix is secondary, and asked for supplier sheets to be the main entry point. The product is renamed **Canon** ("every supplier sheet, one clean catalogue"). Remix is now **Bundles**, the last section.

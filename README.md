@@ -12,7 +12,7 @@ TBO buys the same hotels and tours from many suppliers. Each supplier sends rate
    The footnotes become terms: discount tiers ("1–4 nights 20%"), mark-up ("rates must be marked up 25%"), minimum-stay fees, the booking window.
 2. **Match it to what you already sell.** Each hotel is matched to the catalogue (Twin Finder's trained model when the sheet has a location; names, with short codes written out, when it doesn't), to a hotel an earlier sheet added (next year's sheet attaches to this year's hotel), or added as new. Each room maps by its code, its name, or tier + bed + view with the hotel's own name removed.
 3. **A person decides only what's uncertain** (Catalogue → Uncertain matches). Every decision is logged and can be undone. An import is a draft until you add it; removing it takes its hotels and rates back out.
-4. **One catalogue** (Catalogue → All hotels): the suppliers' feeds consolidated (1,267 listings → 319 hotels, look-alikes kept apart) plus everything imported. A hotel's page shows supplier offers ranked on **True Price**, and a **Sheet rates** tab with every imported rate mapped onto its rooms.
+4. **One catalogue** (Catalogue → Hotels): the suppliers' feeds consolidated (1,267 listings → 319 hotels, look-alikes kept apart) plus everything imported. Hotels a sheet matched carry a **Sheet rates** badge, hotels only a sheet knows about are listed under the ranked ones, and a name search finds any hotel in the catalogue. A hotel's page shows supplier offers ranked on **True Price**, and a **Sheet rates** tab with every imported rate mapped onto its rooms.
 
 **Then, because the catalogue knows exactly what is the same:** *Bundles* rebuilds a supplier's tour package from other suppliers' parts, cheaper for the agent and still profitable for TBO (4 of 30 packages pass every rule; 18 products agents search for that nobody sells).
 
@@ -46,7 +46,7 @@ flowchart LR
 
 | Section | Pages |
 |---|---|
-| **Catalogue** | Import sheets · All hotels · Agent search (86 listings → 20 hotels, True Price, Book both) · Tours (Variant DNA) · Uncertain matches |
+| **Catalogue** | Import sheets · Hotels (86 listings → 20 hotels, True Price, Book both, sheet-added hotels, find any hotel) · Tours (Variant DNA) · Uncertain matches |
 | **Insights** | Supplier reliability (Promise model) · Business case and matching quality |
 | **Bundles** | Rebuild packages · New products · Approvals |
 

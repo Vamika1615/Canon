@@ -19,7 +19,7 @@ from samesame.remix import business as remix_business
 from samesame.remix import gaps as remix_gaps
 from samesame.remix import trip as remix_trip
 from samesame.remix import service as remix
-from samesame.schemas import (ActivitySearch, BookResponse, BookStats, HotelDetail, HotelSearch, Meta, Mode, ReviewAck, ReviewItem,
+from samesame.schemas import (ActivitySearch, BookResponse, BookStats, HotelDetail, HotelSearch, Meta, SheetHotel, Mode, ReviewAck, ReviewItem,
                               ReviewLabel, SimParams, SimResult, SupplierRow)
 
 app = FastAPI(title="Remix", version="0.1.0")
@@ -318,7 +318,23 @@ async def sheets_ingest(file: UploadFile = File(...)):
 
 @app.get("/api/hotels/search", response_model=HotelSearch)
 def hotels_search():
-    return service.hotel_search()
+    """The agent's search, with the catalogue's supplier-sheet imports folded in: matched sheets badge their
+    hotel's card; hotels only a sheet knows about are listed after the ranked ones (no offers to rank them on)."""
+    res = service.hotel_search().model_copy(deep=True)
+    st = catalogue.state()
+    for card in res.samesame:
+        sheets_here = st["attached"].get(card.cluster_id, [])
+        card.sheet_suppliers = sorted({x["supplier"] for x in sheets_here})
+        card.sheet_rates = sum(len(x["rates"]) for x in sheets_here)
+    added = []
+    for h in st["imported"].values():
+        prices = [(r["price"], r.get("currency")) for r in h["rates"] if r.get("price") is not None]
+        low = min(prices, key=lambda p: p[0]) if prices else (None, None)
+        added.append(SheetHotel(id=h["id"], name=h["name"], star=h["star"], address=h["address"],
+                                suppliers=sorted({x["supplier"] for x in h["sources"]}), rooms=len(h["rooms"]), rates=len(h["rates"]),
+                                from_rate=low[0], currency=low[1]))
+    res.from_sheets = sorted(added, key=lambda h: h.name.lower())
+    return res
 
 
 @app.get("/api/hotels/{cluster_id}", response_model=HotelDetail)

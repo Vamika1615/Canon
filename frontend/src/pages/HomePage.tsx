@@ -23,7 +23,7 @@ export default function HomePage() {
       <div className="mt-8 flex flex-wrap gap-3">
         <Link to="/import" className="inline-flex items-center gap-2 rounded-full bg-accent-700 px-6 py-3 font-semibold text-white hover:bg-accent-900">
           <FileSpreadsheet className="h-5 w-5" />Import a supplier sheet</Link>
-        <Link to="/catalogue" className="inline-flex items-center gap-2 rounded-full border border-paper-line bg-paper px-6 py-3 font-semibold text-ink-soft hover:border-accent-500">
+        <Link to="/hotels" className="inline-flex items-center gap-2 rounded-full border border-paper-line bg-paper px-6 py-3 font-semibold text-ink-soft hover:border-accent-500">
           Browse the catalogue<ArrowRight className="h-4 w-4" /></Link>
       </div>
 
@@ -37,7 +37,7 @@ export default function HomePage() {
       <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
         <Door to="/import" icon={<FileSpreadsheet className="h-5 w-5" />} title="1 · Import sheets"
           text="Price grids, one-row-per-rate sheets and multi-tab workbooks: hotels, room codes, seasons, weekday and occupancy prices, rate plans and footnote terms." />
-        <Door to="/catalogue" icon={<Layers className="h-5 w-5" />} title="2 · One catalogue"
+        <Door to="/hotels" icon={<Layers className="h-5 w-5" />} title="2 · One catalogue"
           text="Every hotel once, however many suppliers sell it: duplicates merged, look-alikes kept apart, rooms mapped, offers compared on what they really cost." />
         <Door to="/catalogue/review" icon={<UserRound className="h-5 w-5" />} title="3 · People decide the rest"
           text="Anything uncertain waits for a person. Every decision is logged and can be undone, and it teaches the next build." />

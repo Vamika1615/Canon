@@ -96,8 +96,16 @@ def test_import_lifecycle(plover):
     hid = matched[0]["final"]["id"]
     d = client.get(f"/api/catalogue/hotels/{hid}").json()
     assert d["kind"] == "inventory" and d["rates"] and all(x["room_id"] for x in d["rates"]) and d["conditions"]
+    # the agent's Hotels search shows both: matched hotels in the search carry the sheet's rates, sheet-only hotels are listed after
+    srch = client.get("/api/hotels/search").json()
+    in_area = {c["cluster_id"] for c in srch["samesame"]}
+    for c in srch["samesame"]:
+        assert (c["sheet_rates"] > 0) == any(h["final"]["id"] == c["cluster_id"] for h in matched)
+        assert (c["sheet_suppliers"] == ["Plover"]) == (c["sheet_rates"] > 0)
+    assert in_area & {h["final"]["id"] for h in matched}
+    assert {h["id"] for h in srch["from_sheets"]} == {h["final"]["id"] for h in new}
     # a hotel the catalogue didn't have becomes one, with its rooms and rates
-    nh = client.get(f"/api/catalogue/hotels/{new[0]['final']['id']}").json()
+    nh =client.get(f"/api/catalogue/hotels/{new[0]['final']['id']}").json()
     assert nh["kind"] == "imported" and nh["rooms"] and len(nh["rates"]) == sum(r["rate_count"] for r in new[0]["rooms"])
 
     # what waits for a person, and deciding it (then undoing)

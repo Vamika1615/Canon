@@ -37,12 +37,15 @@ export interface HotelCard {
   supplier?: string | null; suppliers: string[]; member_ids: string[];
   from_price: number; true_price_from?: number | null; rank: number;
   why: WhyChip[]; score: ScoreTerm[]; dna_tags: string[]; lookalike?: Lookalike | null;
+  sheet_suppliers?: string[]; sheet_rates?: number;
 }
 export interface HotelSearch {
   params: SearchParams; today: HotelCard[]; samesame: HotelCard[];
   counters: { raw_listings: number; unique_hotels: number; duplicates_collapsed: number };
   filters: DnaFilter[];
+  from_sheets?: SheetOnlyHotel[];
 }
+export interface SheetOnlyHotel { id: string; name: string; star: number | null; address: string | null; suppliers: string[]; rooms: number; rates: number; from_rate: number | null; currency: string | null }
 
 export interface Source { supplier: string; value: string; trust: number }
 export interface SourcedFact { key: string; label: string; value: string; sources: Source[] }

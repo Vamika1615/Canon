@@ -17,7 +17,7 @@ export default function CatalogueHotelPage() {
   if (h.kind === "inventory") return <Navigate to={`/hotels/${h.id}?tab=sheets`} replace />;
   return (
     <div className="mx-auto max-w-[1400px] px-8 pb-16 pt-6">
-      <Link to="/catalogue?source=new" className="inline-flex items-center gap-1 text-sm text-ink-mute hover:text-ink"><ArrowLeft className="h-4 w-4" />All hotels</Link>
+      <Link to="/hotels" className="inline-flex items-center gap-1 text-sm text-ink-mute hover:text-ink"><ArrowLeft className="h-4 w-4" />Hotels</Link>
       <div className="mt-3">
         <PageHeader title={h.name}
           subtitle={<span className="flex flex-wrap items-center gap-2"><Stars n={h.star} />{h.address ?? "No address in the sheets yet"} · added to the catalogue from {h.sources.length} sheet{h.sources.length === 1 ? "" : "s"}</span>} />

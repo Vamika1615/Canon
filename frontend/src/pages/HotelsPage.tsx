@@ -1,9 +1,9 @@
 import { LayoutGroup, motion } from "framer-motion";
-import { AlertTriangle, Check, ChevronRight } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, FileSpreadsheet, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import type { HotelCard, HotelSearch } from "@/contracts";
-import { inr, useApi } from "@/lib/api";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import type { CatalogueList, HotelCard, HotelSearch, SheetOnlyHotel } from "@/contracts";
+import { getJSON, inr, useApi } from "@/lib/api";
 import { usePresenterAction } from "@/lib/presenter";
 import { OfflineMap, type MapLine, type Pin } from "@/components/OfflineMap";
 import { Empty, ErrorState, Loading } from "@/components/States";
@@ -113,7 +113,10 @@ function Listing({ data }: { data: HotelSearch }) {
         subtitle={<SearchSummary data={data} />}
         right={<Segmented size="md" value={view} onChange={setView}
           options={[{ value: "samesame", label: "One card per hotel" }, { value: "today", label: "As suppliers list them" }]} />} />
-      <div className="mt-4"><FilterChips data={data} view={view} active={active} toggle={toggle} /></div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <FilterChips data={data} view={view} active={active} toggle={toggle} />
+        <FindHotel />
+      </div>
       {view === "today" && active.length > 0 && <div className="mt-2 text-sm text-sun-700">Suppliers write "BB NRF" or "Incl. ABF", never "breakfast", so a keyword filter misses most of them.</div>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
@@ -134,6 +137,7 @@ function Listing({ data }: { data: HotelSearch }) {
                     onHover={setHover} onOpen={() => nav(`/hotels/${card.cluster_id}`)} />))}
             </div>
           </LayoutGroup>
+          {view === "samesame" && !!data.from_sheets?.length && <FromSheets hotels={data.from_sheets} />}
         </div>
         <aside className="hidden lg:block">
           <div className="sticky top-[132px] space-y-4">
@@ -194,6 +198,13 @@ function Stack({ card, pulse, metresAway, onHover, onOpen }: { card: HotelCard; 
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <SupplierAvatars names={card.suppliers} />
+                {!!card.sheet_rates && (
+                  <Tip content={<>{card.sheet_rates} contracted rates from {card.sheet_suppliers?.join(", ")}'s rate sheet, mapped onto this hotel's rooms.</>}>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-50 px-2.5 py-1 text-[13px] font-semibold text-accent-700">
+                      <FileSpreadsheet className="h-3.5 w-3.5" />Sheet rates · {card.sheet_suppliers?.join(", ")}
+                    </span>
+                  </Tip>
+                )}
                 {look && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-danger-500 px-2.5 py-1 text-[13px] font-bold text-white">
                     <AlertTriangle className="h-3.5 w-3.5" />Looks the same, isn't
@@ -218,6 +229,67 @@ function Stack({ card, pulse, metresAway, onHover, onOpen }: { card: HotelCard; 
           <WhyChips why={card.why} score={card.score} className="mt-3" />
         </div>
       </motion.div>
+    </div>
+  );
+}
+
+/** Hotels only a supplier sheet knows about: in the catalogue, but no supplier offers for these dates, so not ranked. */
+function FromSheets({ hotels }: { hotels: SheetOnlyHotel[] }) {
+  return (
+    <div className="mt-8">
+      <div className="flex items-center gap-2 text-sm font-semibold text-ink"><FileSpreadsheet className="h-4 w-4 text-accent-700" />Added from supplier sheets · {hotels.length}</div>
+      <div className="mb-3 text-sm text-ink-mute">In the catalogue from an imported rate sheet. No supplier offers them for these dates yet, so they aren't ranked.</div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {hotels.map((h) => (
+          <Link key={h.id} to={`/catalogue/hotels/${h.id}`} className="flex items-center justify-between gap-4 rounded-2xl border border-paper-line bg-paper p-4 shadow-card transition-shadow hover:shadow-lift">
+            <div className="min-w-0">
+              <div className="truncate font-semibold text-ink">{h.name}</div>
+              <div className="mt-0.5 flex items-center gap-2 text-sm text-ink-mute">{h.star ? <Stars n={h.star} /> : null}<span className="truncate">{h.suppliers.join(", ")} · {h.rooms} rooms · {h.rates} rates</span></div>
+            </div>
+            {h.from_rate != null && (
+              <div className="shrink-0 text-right">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-mute">Contracted from</div>
+                <div className="font-semibold tabular-nums">{h.currency ?? ""} {h.from_rate.toLocaleString("en-IN")}</div>
+              </div>
+            )}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Name search over the whole catalogue (every area, plus hotels added from sheets). */
+function FindHotel() {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<CatalogueList | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const k = q.trim();
+    if (k.length < 2) { setHits(null); return; }
+    let alive = true;
+    const t = setTimeout(() => getJSON<CatalogueList>(`/api/catalogue/hotels?q=${encodeURIComponent(k)}`).then((r) => alive && setHits(r)).catch(() => alive && setHits(null)), 200);
+    return () => { alive = false; clearTimeout(t); };
+  }, [q]);
+  return (
+    <div className="relative w-full sm:w-[320px]" onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+      onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" />
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find any hotel in the catalogue"
+        className="w-full rounded-full border border-paper-line bg-paper py-2 pl-9 pr-3 text-sm outline-none focus:border-accent-500" />
+      {open && hits && (
+        <div className="absolute right-0 z-30 mt-2 max-h-[360px] w-full overflow-auto rounded-2xl border border-paper-line bg-paper p-1 shadow-lift">
+          {hits.items.length === 0 && <div className="px-3 py-2 text-sm text-ink-mute">No hotel called that in {hits.total} hotels.</div>}
+          {hits.items.slice(0, 12).map((h) => (
+            <Link key={h.id} to={h.kind === "imported" ? `/catalogue/hotels/${h.id}` : `/hotels/${h.id}`}
+              className="flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm hover:bg-sand-100">
+              <span className="truncate text-ink">{h.name}</span>
+              <span className="shrink-0 text-xs text-ink-mute">{h.kind === "imported" ? "from a sheet" : `${h.listings} listing${h.listings === 1 ? "" : "s"}`}{h.sheets.length ? " · sheet rates" : ""}</span>
+            </Link>
+          ))}
+          {hits.shown > 12 && <div className="px-3 py-1.5 text-xs text-ink-mute">{hits.shown - 12} more: keep typing</div>}
+        </div>
+      )}
     </div>
   );
 }

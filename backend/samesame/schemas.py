@@ -205,6 +205,21 @@ class HotelCard(BaseModel):
     score: list[ScoreTerm] = []
     dna_tags: list[str] = []            # SameSame: DnaFilter keys (DNA truth); Today: keyword matches on raw text
     lookalike: Optional[Lookalike] = None
+    sheet_suppliers: list[str] = []     # suppliers whose imported rate sheets were matched to this hotel
+    sheet_rates: int = 0                # contracted rates those sheets carry
+
+
+class SheetHotel(BaseModel):
+    """A hotel the catalogue gained from a supplier sheet that no supplier feed lists yet: not priced for the search dates."""
+    id: str
+    name: str
+    star: Optional[float]
+    address: Optional[str]
+    suppliers: list[str]
+    rooms: int
+    rates: int
+    from_rate: Optional[float]          # lowest contracted rate on the sheet, in the sheet's currency
+    currency: Optional[str]
 
 
 class ListingCounters(BaseModel):
@@ -220,6 +235,7 @@ class HotelSearch(BaseModel):
     samesame: list[HotelCard]           # one card per cluster, ranked
     counters: ListingCounters
     filters: list[DnaFilter]
+    from_sheets: list[SheetHotel] = []  # hotels only supplier sheets know about
 
 
 class SourcedFact(BaseModel):

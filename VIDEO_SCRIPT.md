@@ -26,7 +26,7 @@ Every number below is computed by the app, not typed in. If a rebuild moves a nu
 ---
 
 ## Scene 1: The problem (0:00–0:30)
-**Do:** Open the home page, then **Catalogue → Agent search** and click **As suppliers list them**. Scroll.
+**Do:** Open the home page, then **Catalogue → Hotels** and click **As suppliers list them**. Scroll.
 
 **Say:**
 > "TBO buys the same hotels and tours from many suppliers. Each one sends its own rate sheets, in its own layout, and names the same hotel and room its own way. Here's one search in Deira: 86 listings. Which are the same hotel? Which deal is really cheapest? Which supplier will actually honour it?
@@ -55,14 +55,12 @@ Every number below is computed by the app, not typed in. If a rebuild moves a nu
 *Answers: consolidating duplicates, ranking*
 
 **Do:**
-1. Go to **Catalogue → All hotels** and click **With sheet rates**.
-2. Go to **Agent search** and click **One card per hotel**.
+1. Go to **Catalogue → Hotels** and click **One card per hotel**.
+2. Point at Hyatt Place's **Sheet rates · Plover** badge, then scroll to **Added from supplier sheets**.
 3. Point at **Looks the same, isn't**, then hover **why** on the #1 card.
 
 **Say:**
-> "The catalogue now holds **320 hotels**: the six suppliers' 1,267 listings consolidated, plus the hotel the sheet added. Five carry Plover's contracted rates.
->
-> In that same Deira search, 86 listings become **20 real hotels**. It matches on name, location, phone, address and photos together. And it knows what *not* to merge: these two Flora hotels are 198 metres apart with different phones, so they stay separate.
+> "In that same Deira search, 86 listings become **20 real hotels**. The hotels Plover's sheet matched carry its contracted rates, and the one hotel only the sheet knew about is listed below, in the catalogue but not ranked until a supplier offers it for these dates. It matches on name, location, phone, address and photos together. And it knows what *not* to merge: these two Flora hotels are 198 metres apart with different phones, so they stay separate.
 >
 > The ranking explains itself: Best Western is first on True Price, a supplier that honours 95% of bookings, and 379 metres from the metro."
 

@@ -15,7 +15,6 @@ import LabelPage from "@/pages/LabelPage";
 import RemixStudioPage from "@/pages/RemixStudioPage";
 import GapsPage from "@/pages/GapsPage";
 import ImportPage from "@/pages/ImportPage";
-import CataloguePage from "@/pages/CataloguePage";
 import CatalogueHotelPage from "@/pages/CatalogueHotelPage";
 import ReviewPage from "@/pages/ReviewPage";
 import { Empty } from "@/components/States";
@@ -24,8 +23,7 @@ import { Empty } from "@/components/States";
 export const SECTIONS = [
   { key: "catalogue", label: "Catalogue", home: "/import", tabs: [
     { to: "/import", label: "Import sheets" },
-    { to: "/catalogue", label: "All hotels", end: true },
-    { to: "/hotels", label: "Agent search" },
+    { to: "/hotels", label: "Hotels" },
     { to: "/sightseeing", label: "Tours" },
     { to: "/catalogue/review", label: "Uncertain matches" },
   ] },
@@ -106,7 +104,7 @@ function SubNav({ section }: { section: string }) {
   const isActive = (to: string, end?: boolean) => {
     const [p, q] = to.split("?");
     if (q) return loc.pathname === p && (here.includes(q) || (q === "tab=remix" && !loc.search.includes("tab=")));
-    if (p === "/catalogue" && loc.pathname.startsWith("/catalogue/hotels")) return true;
+    if (p === "/hotels" && loc.pathname.startsWith("/catalogue/hotels")) return true;
     return end ? loc.pathname === p : loc.pathname === p || loc.pathname.startsWith(p + "/");
   };
   return (
@@ -154,7 +152,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/import" element={<ImportPage />} />
-          <Route path="/catalogue" element={<CataloguePage />} />
+          <Route path="/catalogue" element={<Navigate to="/hotels" replace />} />
           <Route path="/catalogue/hotels/:id" element={<CatalogueHotelPage />} />
           <Route path="/catalogue/review" element={<ReviewPage />} />
           <Route path="/hotels" element={<HotelsPage />} />

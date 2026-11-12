@@ -45,7 +45,7 @@ function Detail({ d, demo }: { d: HotelDetail; demo: boolean }) {
     ["about", "About the hotel"], ["rooms", `Rooms · ${d.rooms.length}`], ...(demo ? [["trip", "Trip package"] as [Tab, string]] : [])];
   return (
     <div className="mx-auto max-w-[1400px] px-8 pb-24 pt-6">
-      <Link to="/catalogue" className="inline-flex items-center gap-1 text-sm text-ink-mute hover:text-ink"><ArrowLeft className="h-4 w-4" />All hotels</Link>
+      <Link to="/hotels" className="inline-flex items-center gap-1 text-sm text-ink-mute hover:text-ink"><ArrowLeft className="h-4 w-4" />Hotels</Link>
       <div className="mt-3">
         <PageHeader title={d.name}
           subtitle={<span className="flex flex-wrap items-center gap-x-2">
