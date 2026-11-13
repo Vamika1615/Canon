@@ -14,6 +14,21 @@ h2 { font-weight: 600; }
 .leaflet-tooltip { font-size: 13px; font-weight: 600; }
 .map-line-label { background: #d23c2f; color: #fff; border: none; box-shadow: none; }
 .map-line-label::before { display: none; }
+.leaflet-container .leaflet-control-attribution { font-size: 10px; }
+
+/* booking-site style price pins; the marker's anchor is the pin's bottom tip */
+.price-pin { position: absolute; transform: translate(-50%, calc(-100% - 7px)); white-space: nowrap; padding: 3px 9px; border-radius: 999px;
+  background: #fff; color: #1f2a3c; font-size: 12.5px; font-weight: 700; box-shadow: 0 2px 6px rgb(0 0 0 / .28); border: 1.5px solid #fff;
+  transition: transform .15s ease, background .15s ease; cursor: pointer; font-variant-numeric: tabular-nums; }
+.price-pin::after { content: ""; position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); border: 6px solid transparent;
+  border-bottom: 0; border-top-color: #fff; }
+.price-pin-accent { background: #fff; color: #1f4677; }
+.price-pin-danger { background: #d23c2f; color: #fff; border-color: #d23c2f; }
+.price-pin-danger::after { border-top-color: #d23c2f; }
+.price-pin.is-hot { background: #1f4677; color: #fff; border-color: #1f4677; transform: translate(-50%, calc(-100% - 7px)) scale(1.12); z-index: 10; }
+.price-pin.is-hot::after { border-top-color: #1f4677; }
+.anchor-pin { width: 26px; height: 26px; border-radius: 999px; background: #e07b2e; color: #fff; font-weight: 800; font-size: 13px;
+  display: flex; align-items: center; justify-content: center; border: 2.5px solid #fff; box-shadow: 0 2px 6px rgb(0 0 0 / .3); }
 
 /* DNA segment that differs from its siblings */
 @keyframes dna-glow { 0%, 100% { box-shadow: 0 0 0 2px rgb(224 123 46 / .55), 0 0 12px rgb(224 123 46 / .30); } 50% { box-shadow: 0 0 0 2px rgb(224 123 46 / .95), 0 0 20px rgb(224 123 46 / .55); } }

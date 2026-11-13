@@ -98,6 +98,8 @@ The top bar has three sections. Press `.` to show the presenter step indicator, 
   - **As suppliers list them:** 86 listings sorted by sticker price, which is the problem.
   - **One card per hotel:** 20 hotels, ranked by True Price, reliability and fit. Hover *why* on a card for the breakdown.
 - **Filter chips:** breakfast, free cancellation, pool. Each shows how many listings really have it, next to how many a keyword search would find.
+- **More filters:** stars, distance from the metro, a True Price limit, "supplier ≥ 90% reliable", "has sheet rates", and a sort (best match, lowest price, closest, most reliable supplier).
+- **Map:** a real street map (OpenStreetMap) or satellite view (Esri), with price pins for the top hotels. With no internet, it falls back to the saved OpenStreetMap extract.
 - **Looks the same, isn't:** the Flora pair, kept apart, shown on the map.
 - **Sheet rates · Plover badge:** shown on hotels an imported sheet matched.
 - **Added from supplier sheets:** hotels only a sheet knows about. They're in the catalogue, but not ranked because no supplier offers them for these dates.

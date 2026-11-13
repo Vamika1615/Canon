@@ -1,5 +1,5 @@
 import { LayoutGroup, motion } from "framer-motion";
-import { AlertTriangle, Check, ChevronRight, FileSpreadsheet, Search } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, FileSpreadsheet, Search, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { CatalogueList, HotelCard, HotelSearch, SheetOnlyHotel } from "@/contracts";
@@ -68,6 +68,7 @@ function Listing({ data }: { data: HotelSearch }) {
   const focusLookalike = params.get("focus") === "lookalike";
   const [active, setActive] = useState<string[]>([]);
   const [hover, setHover] = useState<string | null>(null);
+  const [f, setF] = useState<Filters>(NO_FILTERS);
 
   const setView = useCallback((v: View) => {
     const next = new URLSearchParams(params);
@@ -77,10 +78,20 @@ function Listing({ data }: { data: HotelSearch }) {
   }, [params, setParams]);
   usePresenterAction(useCallback(() => setView(view === "today" ? "samesame" : "today"), [view, setView]));
 
-  const pass = (c: HotelCard) => active.every((k) => c.dna_tags.includes(k));
-  const cards = (view === "today" ? data.today : data.samesame).filter(pass);
-  const looks = data.samesame.filter((c) => c.lookalike);
   const anchor: [number, number] = [data.params.area_lat, data.params.area_lng];
+  const all = view === "today" ? data.today : data.samesame;
+  const priceOf = (c: HotelCard) => (view === "samesame" ? c.true_price_from ?? c.from_price : c.from_price);
+  const bounds = useMemo(() => { const ps = all.map(priceOf); return [Math.floor(Math.min(...ps) / 1000) * 1000, Math.ceil(Math.max(...ps) / 1000) * 1000] as const; },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, view]);
+  const pass = (c: HotelCard) => active.every((k) => c.dna_tags.includes(k))
+    && (f.stars == null || (c.star ?? 0) >= f.stars)
+    && (f.within == null || metres(anchor, [c.lat, c.lng]) <= f.within)
+    && (f.maxPrice == null || priceOf(c) <= f.maxPrice)
+    && (!f.reliable || view === "today" || honour(c) >= 0.9)
+    && (!f.sheets || view === "today" || !!c.sheet_rates);
+  const cards = sortCards(all.filter(pass), f.sort, view, anchor, priceOf);
+  const looks = data.samesame.filter((c) => c.lookalike);
 
   useEffect(() => {
     if (view === "samesame" && focusLookalike && looks[0]) {
@@ -91,14 +102,16 @@ function Listing({ data }: { data: HotelSearch }) {
 
   const pins = useMemo<Pin[]>(() => {
     const a: Pin = { id: "anchor", lat: data.params.area_lat, lng: data.params.area_lng, label: data.params.area.split(" ·")[0], tone: "anchor", permanent: true };
-    const base = (view === "today" ? data.today : data.samesame).filter(pass).map((c) => ({
+    const base = cards.map((c, i) => ({
       id: c.cluster_id, lat: c.lat, lng: c.lng, label: view === "today" ? `${c.name} · ${c.supplier}` : `#${c.rank} ${c.name}`,
       tone: view === "samesame" && c.lookalike ? "danger" as const : "accent" as const,
       permanent: view === "samesame" && !!c.lookalike,
+      // price pins for the top of the list (and look-alikes); the rest stay dots so the map doesn't pile up
+      badge: view === "samesame" && (i < 8 || !!c.lookalike) ? inr(priceOf(c)) : undefined,
     }));
     return [a, ...base];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, view, active]);
+  }, [data, view, active, f]);
   const lines = useMemo<MapLine[]>(() => {
     if (view !== "samesame" || looks.length < 2) return [];
     const [a, b] = looks;
@@ -117,11 +130,13 @@ function Listing({ data }: { data: HotelSearch }) {
         <FilterChips data={data} view={view} active={active} toggle={toggle} />
         <FindHotel />
       </div>
+      <FilterBar f={f} setF={setF} view={view} bounds={bounds} shown={cards.length} total={all.length}
+        onClear={() => { setF(NO_FILTERS); setActive([]); }} anyChip={active.length > 0} />
       {view === "today" && active.length > 0 && <div className="mt-2 text-sm text-sun-700">Suppliers write "BB NRF" or "Incl. ABF", never "breakfast", so a keyword filter misses most of them.</div>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0">
-          <div className="mb-3 text-sm text-ink-mute">{view === "today" ? "Sorted by listed price." : <><b className="text-ink-soft"><AnimatedNumber value={c.duplicates_collapsed} /></b> duplicates merged · ranked by True Price, reliability and fit · hover <i>why</i> on a card</>}</div>
+          <div className="mb-3 text-sm text-ink-mute">{view === "today" ? (f.sort === "best" ? "Sorted by listed price." : `Sorted by ${SORT_LABEL[f.sort].toLowerCase()}.`) : <><b className="text-ink-soft"><AnimatedNumber value={c.duplicates_collapsed} /></b> duplicates merged · ranked by True Price, reliability and fit · hover <i>why</i> on a card</>}</div>
           <LayoutGroup>
             {cards.length === 0 && <Empty title="Nothing matches these filters">Remove a filter to see more hotels.</Empty>}
             <div className={cn("grid gap-4", view === "today" ? "grid-cols-1 2xl:grid-cols-2" : "grid-cols-1 gap-y-5")}>
@@ -288,6 +303,88 @@ function FindHotel() {
             </Link>
           ))}
           {hits.shown > 12 && <div className="px-3 py-1.5 text-xs text-ink-mute">{hits.shown - 12} more: keep typing</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ more filters
+type Sort = "best" | "price" | "distance" | "reliability";
+interface Filters { stars: number | null; within: number | null; maxPrice: number | null; reliable: boolean; sheets: boolean; sort: Sort }
+const NO_FILTERS: Filters = { stars: null, within: null, maxPrice: null, reliable: false, sheets: false, sort: "best" };
+const SORT_LABEL: Record<Sort, string> = { best: "Best match", price: "Lowest price", distance: "Closest", reliability: "Most reliable supplier" };
+
+/** The supplier-promise term of the ranking score is the best offer's honour rate. */
+function honour(c: HotelCard) {
+  return c.score.find((t) => t.feature === "promise")?.value ?? 0;
+}
+
+function sortCards(cards: HotelCard[], sort: Sort, view: View, anchor: [number, number], priceOf: (c: HotelCard) => number) {
+  if (sort === "best") return cards;
+  const key = (c: HotelCard) => sort === "price" ? priceOf(c) : sort === "distance" ? metres(anchor, [c.lat, c.lng]) : view === "today" ? priceOf(c) : -honour(c);
+  return [...cards].sort((a, b) => key(a) - key(b));
+}
+
+function Pills<T extends string | number | null>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="inline-flex rounded-full border border-paper-line bg-paper p-0.5">
+      {options.map(([v, label]) => (
+        <button key={String(v)} onClick={() => onChange(v)}
+          className={cn("rounded-full px-2.5 py-1 text-[13px] transition-colors", value === v ? "bg-accent-700 font-semibold text-white" : "text-ink-soft hover:text-ink")}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
+function Toggle({ on, onChange, children, disabled, hint }: { on: boolean; onChange: (v: boolean) => void; children: React.ReactNode; disabled?: boolean; hint?: string }) {
+  return (
+    <button disabled={disabled} title={hint} onClick={() => onChange(!on)}
+      className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+        on ? "border-accent-700 bg-accent-700 font-semibold text-white" : "border-paper-line bg-paper text-ink-soft hover:border-accent-500")}>
+      {on && <Check className="h-3.5 w-3.5" />}{children}
+    </button>
+  );
+}
+
+function FilterBar({ f, setF, view, bounds, shown, total, onClear, anyChip }:
+  { f: Filters; setF: (f: Filters) => void; view: View; bounds: readonly [number, number]; shown: number; total: number; onClear: () => void; anyChip: boolean }) {
+  const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF({ ...f, [k]: v });
+  const [lo, hi] = bounds;
+  const price = f.maxPrice ?? hi;
+  const filtered = anyChip || JSON.stringify({ ...f, sort: "best" }) !== JSON.stringify({ ...NO_FILTERS, sort: "best" });
+  const grouped = view === "samesame";
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-paper-line bg-paper/70 px-4 py-2.5">
+      <SlidersHorizontal className="h-4 w-4 text-ink-mute" />
+      <label className="flex items-center gap-2 text-[13px] text-ink-soft">Stars
+        <Pills value={f.stars} onChange={(v) => set("stars", v)} options={[[null, "Any"], [4, "4★+"], [5, "5★"]]} />
+      </label>
+      <label className="flex items-center gap-2 text-[13px] text-ink-soft">Distance
+        <Pills value={f.within} onChange={(v) => set("within", v)} options={[[null, "Any"], [250, "≤ 250 m"], [400, "≤ 400 m"]]} />
+      </label>
+      <label className="flex items-center gap-2 text-[13px] text-ink-soft">
+        {grouped ? "True Price" : "Price"} up to
+        <input type="range" min={lo} max={hi} step={500} value={price} onChange={(e) => set("maxPrice", Number(e.target.value) >= hi ? null : Number(e.target.value))}
+          className="w-32 accent-[#1f4677]" />
+        <span className="w-[72px] font-semibold tabular-nums text-ink">{inr(price)}</span>
+      </label>
+      <Toggle on={f.reliable} onChange={(v) => set("reliable", v)} disabled={!grouped} hint={grouped ? "Best offer from a supplier that honours at least 90% of bookings" : "Switch to One card per hotel: reliability is per hotel's best offer"}>
+        Supplier ≥ 90% reliable
+      </Toggle>
+      <Toggle on={f.sheets} onChange={(v) => set("sheets", v)} disabled={!grouped} hint="Hotels with contracted rates from an imported supplier sheet">
+        <FileSpreadsheet className="h-3.5 w-3.5" />Has sheet rates
+      </Toggle>
+      <label className="ml-auto flex items-center gap-2 text-[13px] text-ink-soft">Sort
+        <select value={f.sort} onChange={(e) => set("sort", e.target.value as Sort)}
+          className="rounded-full border border-paper-line bg-paper px-2.5 py-1 text-[13px] text-ink outline-none focus:border-accent-500">
+          {(Object.keys(SORT_LABEL) as Sort[]).filter((k) => grouped || k !== "reliability").map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+        </select>
+      </label>
+      {filtered && (
+        <div className="flex w-full items-center gap-3 text-[13px] text-ink-mute">
+          Showing <b className="text-ink">{shown}</b> of {total} {grouped ? "hotels" : "listings"}
+          <button onClick={onClear} className="inline-flex items-center gap-1 font-semibold text-accent-700 hover:underline"><X className="h-3.5 w-3.5" />Clear filters</button>
         </div>
       )}
     </div>
