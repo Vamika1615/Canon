@@ -12,16 +12,17 @@ export interface MapLine { from: [number, number]; to: [number, number]; label?:
 type Style = "map" | "satellite";
 const TONE = { default: "#76829a", accent: "#1f4677", danger: "#d23c2f", anchor: "#e07b2e" };
 const OSM = "© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors";
-// keyless tile services: OpenStreetMap's standard map, and Esri imagery with Esri's place labels on top
+// keyless tile services with English labels: Esri's street map, and Esri imagery with Esri's place labels on top
 const TILES: Record<Style, { url: string; attribution: string; maxZoom: number; labels?: string }> = {
-  map: { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", maxZoom: 19, attribution: OSM },
+  map: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", maxZoom: 19,
+    attribution: `Map © Esri, HERE, Garmin, ${OSM}` },
   satellite: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", maxZoom: 19,
     labels: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
     attribution: "Imagery and labels © Esri, Maxar, Earthstar Geographics" },
 };
 let basemapCache: Promise<GeoJSON.FeatureCollection> | null = null;
 
-/** A real street map (OpenStreetMap tiles, or Esri satellite imagery) with price pins.
+/** A real street map (Esri street tiles, or Esri satellite imagery) with price pins.
  *  Offline, or if the tile server can't be reached, it falls back to our saved OSM extract (river, roads, districts),
  *  so the demo never shows a blank map. */
 export function OfflineMap({ pins, lines = [], highlight, className, fitPins = false, onPinClick }:
@@ -32,6 +33,8 @@ export function OfflineMap({ pins, lines = [], highlight, className, fitPins = f
   const tiles = useRef<L.LayerGroup | null>(null);
   const offline = useRef<L.GeoJSON | null>(null);
   const clickRef = useRef(onPinClick);
+  const fitRef = useRef<(() => void) | null>(null);
+  const fittedFor = useRef<Pin[] | null>(null);
   clickRef.current = onPinClick;
   const [style, setStyle] = useState<Style>("map");
   const [isOffline, setOffline] = useState(false);
@@ -46,7 +49,9 @@ export function OfflineMap({ pins, lines = [], highlight, className, fitPins = f
     map.current = m;
     m.createPane("pins").style.zIndex = "650";
     pinLayer.current = L.layerGroup().addTo(m);
-    return () => { m.remove(); map.current = null; tiles.current = null; offline.current = null; };
+    const ro = new ResizeObserver(() => { m.invalidateSize({ pan: false }); fitRef.current?.(); });
+    ro.observe(el.current);
+    return () => { ro.disconnect(); m.remove(); map.current = null; tiles.current = null; offline.current = null; };
   }, []);
 
   // the base layer: online tiles, with the saved OSM extract as the fallback
@@ -109,11 +114,18 @@ export function OfflineMap({ pins, lines = [], highlight, className, fitPins = f
           pane: "pins", radius: hot || tone === "danger" ? 9 : 6, color: "#fff", weight: hot ? 3 : 2, fillColor: TONE[tone], fillOpacity: 1,
         });
       }
-      mk.bindTooltip(p.label, { permanent: (!!p.permanent && !p.badge) || (hot && !p.badge), direction: "top", offset: [0, p.badge ? -18 : -8] });
+      mk.bindTooltip(p.label, { permanent: (!!p.permanent && !p.badge && tone !== "anchor") || (hot && !p.badge), direction: "top", offset: [0, p.badge ? -26 : -10] });
       mk.on("click", () => clickRef.current?.(p.id));
       mk.addTo(layer);
     }
-    if (fitPins && pins.length) m.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng])), { padding: [48, 48], maxZoom: 17 });
+    // fit after the browser has laid the box out; bottom padding leaves room for an overlay card
+    fitRef.current = fitPins && pins.length ? () => m.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng])),
+      { paddingTopLeft: [40, 60], paddingBottomRight: [40, 110], maxZoom: 17 }) : null;
+    if (fittedFor.current !== pins) {          // re-fit when the set of pins changes, not on a hover
+      fittedFor.current = pins;
+      m.invalidateSize({ pan: false });
+      fitRef.current?.();
+    }
   }, [pins, lines, highlight, fitPins]);
 
   return (

@@ -1,6 +1,6 @@
 import { LayoutGroup, motion } from "framer-motion";
-import { AlertTriangle, Check, ChevronRight, FileSpreadsheet, Search, SlidersHorizontal, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Check, ChevronDown, ChevronRight, FileSpreadsheet, Search, ShieldCheck, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { CatalogueList, HotelCard, HotelSearch, SheetOnlyHotel } from "@/contracts";
 import { getJSON, inr, useApi } from "@/lib/api";
@@ -28,33 +28,15 @@ function SearchSummary({ data }: { data: HotelSearch }) {
   return <>{p.area} · {d} · {p.nights} nights · {p.adults} adults{p.children ? ` + ${p.children}` : ""}{p.star_min ? ` · ${p.star_min}★ and up` : ""}{p.needs.length ? ` · client wants ${p.needs.join(", ")}` : ""}</>;
 }
 
-function FilterChips({ data, view, active, toggle }: { data: HotelSearch; view: View; active: string[]; toggle: (k: string) => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {data.filters.map((f) => {
-        const on = active.includes(f.key);
-        return (
-          <Tip key={f.key} side="bottom" content={<>Read from the listings: <b>{f.count}</b> have {f.label.toLowerCase()}.<br />A keyword search of supplier text finds only <b>{f.today_count}</b>.</>}>
-            <button onClick={() => toggle(f.key)} className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors",
-              on ? "border-accent-700 bg-accent-700 text-white" : "border-paper-line bg-paper text-ink-soft hover:border-accent-500")}>
-              {on && <Check className="h-3.5 w-3.5" />}{f.label}<span className={cn("tabular-nums", on ? "text-white/75" : "text-ink-mute")}>{view === "today" ? f.today_count : f.count}</span>
-            </button>
-          </Tip>
-        );
-      })}
-    </div>
-  );
-}
-
 function LookalikeAlert({ looks }: { looks: HotelCard[] }) {
   const [a] = looks;
   if (!a?.lookalike) return null;
   return (
     <button onClick={() => document.getElementById(`card-${a.cluster_id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
-      className="w-full rounded-2xl border border-danger-500/30 bg-danger-50 p-4 text-left transition-shadow hover:shadow-card">
-      <div className="flex items-center gap-2 font-semibold text-danger-700"><AlertTriangle className="h-5 w-5" />Looks the same, isn't</div>
-      <div className="mt-1.5 text-[15px] font-semibold text-ink">{a.name} <span className="font-normal text-ink-mute">vs</span> {a.lookalike.other_name}</div>
-      <div className="mt-1 flex items-center justify-between text-[13px] text-ink-soft">
+      className="absolute inset-x-3 bottom-3 z-[1000] rounded-xl border border-danger-500/30 bg-paper/95 px-3.5 py-2.5 text-left shadow-lift backdrop-blur transition-colors hover:bg-danger-50">
+      <div className="flex items-center gap-1.5 text-[13px] font-semibold text-danger-700"><AlertTriangle className="h-4 w-4" />Looks the same, isn't</div>
+      <div className="mt-0.5 text-sm font-semibold text-ink">{a.name} <span className="font-normal text-ink-mute">vs</span> {a.lookalike.other_name}</div>
+      <div className="flex items-center justify-between text-xs text-ink-soft">
         <span>{Math.round(a.lookalike.distance_m)} m apart · different phone & street</span><ChevronRight className="h-4 w-4" />
       </div>
     </button>
@@ -90,8 +72,10 @@ function Listing({ data }: { data: HotelSearch }) {
     && (f.maxPrice == null || priceOf(c) <= f.maxPrice)
     && (!f.reliable || view === "today" || honour(c) >= 0.9)
     && (!f.sheets || view === "today" || !!c.sheet_rates);
-  const cards = sortCards(all.filter(pass), f.sort, view, anchor, priceOf);
-  const looks = data.samesame.filter((c) => c.lookalike);
+  // memoised so hovering a card doesn't rebuild the pins and re-fit the map the user may have panned
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const cards = useMemo(() => sortCards(all.filter(pass), f.sort, view, anchor, priceOf), [all, view, active, f]);
+  const looks = useMemo(() => (view === "samesame" ? cards.filter((c) => c.lookalike) : []), [cards, view]);   // only while both are on screen
 
   useEffect(() => {
     if (view === "samesame" && focusLookalike && looks[0]) {
@@ -111,7 +95,7 @@ function Listing({ data }: { data: HotelSearch }) {
     }));
     return [a, ...base];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, view, active, f]);
+  }, [data, view, cards]);
   const lines = useMemo<MapLine[]>(() => {
     if (view !== "samesame" || looks.length < 2) return [];
     const [a, b] = looks;
@@ -126,12 +110,8 @@ function Listing({ data }: { data: HotelSearch }) {
         subtitle={<SearchSummary data={data} />}
         right={<Segmented size="md" value={view} onChange={setView}
           options={[{ value: "samesame", label: "One card per hotel" }, { value: "today", label: "As suppliers list them" }]} />} />
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <FilterChips data={data} view={view} active={active} toggle={toggle} />
-        <FindHotel />
-      </div>
-      <FilterBar f={f} setF={setF} view={view} bounds={bounds} shown={cards.length} total={all.length}
-        onClear={() => { setF(NO_FILTERS); setActive([]); }} anyChip={active.length > 0} />
+      <FilterBar data={data} active={active} toggle={toggle} f={f} setF={setF} view={view} bounds={bounds} shown={cards.length} total={all.length}
+        onClear={() => { setF(NO_FILTERS); setActive([]); }} />
       {view === "today" && active.length > 0 && <div className="mt-2 text-sm text-sun-700">Suppliers write "BB NRF" or "Incl. ABF", never "breakfast", so a keyword filter misses most of them.</div>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
@@ -155,10 +135,11 @@ function Listing({ data }: { data: HotelSearch }) {
           {view === "samesame" && !!data.from_sheets?.length && <FromSheets hotels={data.from_sheets} />}
         </div>
         <aside className="hidden lg:block">
-          <div className="sticky top-[132px] space-y-4">
-            {view === "samesame" && <LookalikeAlert looks={looks} />}
-            <div className="overflow-hidden rounded-2xl border border-paper-line bg-paper">
-              <OfflineMap pins={pins} lines={lines} highlight={hover} fitPins className="h-[calc(100vh-320px)] min-h-[380px]" />
+          <div className="sticky top-[148px] space-y-3">
+            <FindHotel />
+            <div className="relative overflow-hidden rounded-2xl border border-paper-line bg-paper shadow-card">
+              <OfflineMap pins={pins} lines={lines} highlight={hover} fitPins className="h-[calc(100vh-380px)] min-h-[440px]" />
+              {looks.length >= 2 && <LookalikeAlert looks={looks} />}
             </div>
           </div>
         </aside>
@@ -287,7 +268,7 @@ function FindHotel() {
     return () => { alive = false; clearTimeout(t); };
   }, [q]);
   return (
-    <div className="relative w-full sm:w-[320px]" onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+    <div className="relative w-full" onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
       onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" />
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find any hotel in the catalogue"
@@ -326,65 +307,101 @@ function sortCards(cards: HotelCard[], sort: Sort, view: View, anchor: [number, 
   return [...cards].sort((a, b) => key(a) - key(b));
 }
 
-function Pills<T extends string | number | null>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+/** A pill that opens a small panel (stars, distance, price), closing on an outside click. */
+function Menu({ label, on, children, align = "left" }: { label: ReactNode; on: boolean; children: (close: () => void) => ReactNode; align?: "left" | "right" }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [open]);
   return (
-    <div className="inline-flex rounded-full border border-paper-line bg-paper p-0.5">
-      {options.map(([v, label]) => (
-        <button key={String(v)} onClick={() => onChange(v)}
-          className={cn("rounded-full px-2.5 py-1 text-[13px] transition-colors", value === v ? "bg-accent-700 font-semibold text-white" : "text-ink-soft hover:text-ink")}>{label}</button>
-      ))}
+    <div ref={ref} className="relative">
+      <button onClick={() => setOpen((o) => !o)} className={cn(PILL, on ? PILL_ON : PILL_OFF)}>
+        {label}<ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className={cn("absolute top-full z-40 mt-2 min-w-[200px] rounded-2xl border border-paper-line bg-paper p-2 shadow-lift", align === "right" ? "right-0" : "left-0")}>
+          {children(() => setOpen(false))}
+        </div>
+      )}
     </div>
   );
 }
 
-function Toggle({ on, onChange, children, disabled, hint }: { on: boolean; onChange: (v: boolean) => void; children: React.ReactNode; disabled?: boolean; hint?: string }) {
+function Option({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button disabled={disabled} title={hint} onClick={() => onChange(!on)}
-      className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-        on ? "border-accent-700 bg-accent-700 font-semibold text-white" : "border-paper-line bg-paper text-ink-soft hover:border-accent-500")}>
-      {on && <Check className="h-3.5 w-3.5" />}{children}
+    <button onClick={onClick} className={cn("flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm", on ? "bg-accent-50 font-semibold text-accent-700" : "text-ink-soft hover:bg-sand-100")}>
+      {children}{on && <Check className="h-4 w-4" />}
     </button>
   );
 }
 
-function FilterBar({ f, setF, view, bounds, shown, total, onClear, anyChip }:
-  { f: Filters; setF: (f: Filters) => void; view: View; bounds: readonly [number, number]; shown: number; total: number; onClear: () => void; anyChip: boolean }) {
+const PILL = "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40";
+const PILL_ON = "border-accent-700 bg-accent-700 text-white";
+const PILL_OFF = "border-paper-line bg-paper text-ink-soft hover:border-accent-500";
+
+function FilterBar({ data, active, toggle, f, setF, view, bounds, shown, total, onClear }:
+  { data: HotelSearch; active: string[]; toggle: (k: string) => void; f: Filters; setF: (f: Filters) => void; view: View;
+    bounds: readonly [number, number]; shown: number; total: number; onClear: () => void }) {
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF({ ...f, [k]: v });
   const [lo, hi] = bounds;
-  const price = f.maxPrice ?? hi;
-  const filtered = anyChip || JSON.stringify({ ...f, sort: "best" }) !== JSON.stringify({ ...NO_FILTERS, sort: "best" });
   const grouped = view === "samesame";
+  const filtered = active.length > 0 || f.stars != null || f.within != null || f.maxPrice != null || f.reliable || f.sheets;
+  const priceWord = grouped ? "True Price" : "Price";
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-paper-line bg-paper/70 px-4 py-2.5">
-      <SlidersHorizontal className="h-4 w-4 text-ink-mute" />
-      <label className="flex items-center gap-2 text-[13px] text-ink-soft">Stars
-        <Pills value={f.stars} onChange={(v) => set("stars", v)} options={[[null, "Any"], [4, "4★+"], [5, "5★"]]} />
-      </label>
-      <label className="flex items-center gap-2 text-[13px] text-ink-soft">Distance
-        <Pills value={f.within} onChange={(v) => set("within", v)} options={[[null, "Any"], [250, "≤ 250 m"], [400, "≤ 400 m"]]} />
-      </label>
-      <label className="flex items-center gap-2 text-[13px] text-ink-soft">
-        {grouped ? "True Price" : "Price"} up to
-        <input type="range" min={lo} max={hi} step={500} value={price} onChange={(e) => set("maxPrice", Number(e.target.value) >= hi ? null : Number(e.target.value))}
-          className="w-32 accent-[#1f4677]" />
-        <span className="w-[72px] font-semibold tabular-nums text-ink">{inr(price)}</span>
-      </label>
-      <Toggle on={f.reliable} onChange={(v) => set("reliable", v)} disabled={!grouped} hint={grouped ? "Best offer from a supplier that honours at least 90% of bookings" : "Switch to One card per hotel: reliability is per hotel's best offer"}>
-        Supplier ≥ 90% reliable
-      </Toggle>
-      <Toggle on={f.sheets} onChange={(v) => set("sheets", v)} disabled={!grouped} hint="Hotels with contracted rates from an imported supplier sheet">
-        <FileSpreadsheet className="h-3.5 w-3.5" />Has sheet rates
-      </Toggle>
-      <label className="ml-auto flex items-center gap-2 text-[13px] text-ink-soft">Sort
-        <select value={f.sort} onChange={(e) => set("sort", e.target.value as Sort)}
-          className="rounded-full border border-paper-line bg-paper px-2.5 py-1 text-[13px] text-ink outline-none focus:border-accent-500">
-          {(Object.keys(SORT_LABEL) as Sort[]).filter((k) => grouped || k !== "reliability").map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
-        </select>
-      </label>
+    <div className="mt-5">
+      <div className="flex flex-wrap items-center gap-2">
+        {data.filters.map((x) => {
+          const on = active.includes(x.key);
+          return (
+            <Tip key={x.key} side="bottom" content={<>Read from the listings: <b>{x.count}</b> have {x.label.toLowerCase()}.<br />A keyword search of supplier text finds only <b>{x.today_count}</b>.</>}>
+              <button onClick={() => toggle(x.key)} className={cn(PILL, on ? PILL_ON : PILL_OFF)}>
+                {on && <Check className="h-3.5 w-3.5" />}{x.label}<span className={cn("tabular-nums", on ? "text-white/75" : "text-ink-mute")}>{grouped ? x.count : x.today_count}</span>
+              </button>
+            </Tip>
+          );
+        })}
+        <span className="mx-1 h-6 w-px bg-paper-line" />
+        <Menu on={f.stars != null} label={f.stars == null ? "Stars" : f.stars === 5 ? "5★" : "4★ and up"}>
+          {(close) => ([[null, "Any"], [4, "4★ and up"], [5, "5★ only"]] as [number | null, string][]).map(([v, l]) =>
+            <Option key={l} on={f.stars === v} onClick={() => { set("stars", v); close(); }}>{l}</Option>)}
+        </Menu>
+        <Menu on={f.within != null} label={f.within == null ? "Distance" : `Within ${f.within} m`}>
+          {(close) => ([[null, "Any distance"], [250, "Within 250 m"], [400, "Within 400 m"]] as [number | null, string][]).map(([v, l]) =>
+            <Option key={l} on={f.within === v} onClick={() => { set("within", v); close(); }}>{l}</Option>)}
+        </Menu>
+        <Menu on={f.maxPrice != null} label={f.maxPrice == null ? priceWord : `Up to ${inr(f.maxPrice)}`}>
+          {() => (
+            <div className="w-[260px] px-2 py-1.5">
+              <div className="flex items-baseline justify-between text-sm"><span className="text-ink-soft">{priceWord} up to</span><b className="tabular-nums text-ink">{inr(f.maxPrice ?? hi)}</b></div>
+              <input type="range" min={lo} max={hi} step={500} value={f.maxPrice ?? hi} className="mt-3 w-full accent-[#1f4677]"
+                onChange={(e) => set("maxPrice", Number(e.target.value) >= hi ? null : Number(e.target.value))} />
+              <div className="flex justify-between text-xs text-ink-mute"><span>{inr(lo)}</span><span>{inr(hi)}</span></div>
+            </div>
+          )}
+        </Menu>
+        {grouped && (<>
+          <Tip side="bottom" content="Best offer from a supplier that honours at least 90% of bookings">
+            <button onClick={() => set("reliable", !f.reliable)} className={cn(PILL, f.reliable ? PILL_ON : PILL_OFF)}><ShieldCheck className="h-3.5 w-3.5" />Reliable supplier</button>
+          </Tip>
+          <Tip side="bottom" content="Contracted rates from an imported supplier sheet">
+            <button onClick={() => set("sheets", !f.sheets)} className={cn(PILL, f.sheets ? PILL_ON : PILL_OFF)}><FileSpreadsheet className="h-3.5 w-3.5" />Sheet rates</button>
+          </Tip>
+        </>)}
+        <div className="ml-auto">
+          <Menu on={false} align="right" label={<><span className="text-ink-mute">Sort:</span> <span className="text-ink">{SORT_LABEL[f.sort]}</span></>}>
+            {(close) => (Object.keys(SORT_LABEL) as Sort[]).filter((k) => grouped || k !== "reliability").map((k) =>
+              <Option key={k} on={f.sort === k} onClick={() => { set("sort", k); close(); }}>{SORT_LABEL[k]}</Option>)}
+          </Menu>
+        </div>
+      </div>
       {filtered && (
-        <div className="flex w-full items-center gap-3 text-[13px] text-ink-mute">
+        <div className="mt-2 flex items-center gap-3 text-sm text-ink-mute">
           Showing <b className="text-ink">{shown}</b> of {total} {grouped ? "hotels" : "listings"}
-          <button onClick={onClear} className="inline-flex items-center gap-1 font-semibold text-accent-700 hover:underline"><X className="h-3.5 w-3.5" />Clear filters</button>
+          <button onClick={onClear} className="inline-flex items-center gap-1 font-semibold text-accent-700 hover:underline"><X className="h-3.5 w-3.5" />Clear all</button>
         </div>
       )}
     </div>
