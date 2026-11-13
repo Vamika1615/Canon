@@ -52,3 +52,9 @@ EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 def is_holdout(key: str) -> bool:
     import hashlib
     return int(hashlib.md5(f"holdout:{key}".encode()).hexdigest()[:8], 16) % 100 < HOLDOUT_PCT
+
+# Once MiniLM is in the local cache, never ask the Hugging Face Hub again: on a slow or captive network that
+# check hangs a sheet import for minutes, and the demo must work offline. (huggingface_hub reads these at import.)
+if (MODELS / ("models--" + EMBED_MODEL.replace("/", "--"))).exists():
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")

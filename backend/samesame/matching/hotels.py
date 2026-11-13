@@ -5,6 +5,8 @@ Reads only what a supplier feed contains (listing fields + listing images). No t
 import re
 import unicodedata
 
+from functools import lru_cache
+
 import numpy as np
 from rapidfuzz import fuzz
 
@@ -169,11 +171,22 @@ def pair_features(a: dict, b: dict, emb_cos: float, img: tuple[float, int]) -> d
     }
 
 
+@lru_cache(maxsize=1)
+def _embedder():
+    """Load MiniLM once per process. Once it is in the local cache, never ask the Hugging Face Hub again:
+    on a slow or captive network that check can hang an import for minutes, and the demo must work offline."""
+    import os
+    if (config.MODELS / ("models--" + config.EMBED_MODEL.replace("/", "--"))).exists():
+        os.environ.setdefault("HF_HUB_OFFLINE", "1")
+        os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+    from sentence_transformers import SentenceTransformer
+    return SentenceTransformer(config.EMBED_MODEL, cache_folder=str(config.MODELS), device="cpu")
+
+
 def embed(texts: list[str]) -> np.ndarray | None:
     """MiniLM sentence embeddings (normalised). None if the model can't be loaded (feature becomes missing)."""
     try:
-        from sentence_transformers import SentenceTransformer
-        m = SentenceTransformer(config.EMBED_MODEL, cache_folder=str(config.MODELS), device="cpu")
+        m = _embedder()
         return m.encode(texts, normalize_embeddings=True, batch_size=128, show_progress_bar=False)
     except Exception as e:                                   # offline first run: keep going without the feature
         print("matcher: embeddings unavailable, feature left missing:", type(e).__name__, e)
