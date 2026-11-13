@@ -426,7 +426,7 @@ def main():
 def _render_remix(x: dict) -> list[str]:
     c, st = x["counts"], x["settings"]
     pct = lambda v: "—" if v is None else f"{v:.1%}"  # noqa: E731
-    out = ["## Remix (sightseeing, client in Deira, 2 adults, 21 days out)", "",
+    out = ["## Bundles (sightseeing, client in Deira, 2 adults, 21 days out)", "", "*Bundles was called Remix while it was built; the engine and the tables below still use that name.*", "",
            f"Guardrails: agent saves ≥ {st['min_saving']:.0%}, TBO margin ≥ {st['min_margin']:.0%}, Remix Promise ≥ {st['min_promise']:.0%}, "
            f"arrive ≥ {st['buffer_min']} min before the slot; the agent gets {st['agent_share']:.0%} of the gap. Reproduce: `python -m samesame.pipeline` "
            "(or `python -m samesame.eval.report` on an existing build). Parts and their prices are synthetic (DATA.md).", "",

@@ -34,7 +34,7 @@ export function RemixApprovals() {
   }, [pending, decide]);
 
   if (err) return <ErrorState error={err} onRetry={load} />;
-  if (!data) return <Loading what="Loading Remix approvals" />;
+  if (!data) return <Loading what="Loading bundle approvals" />;
   const order = [...data.queue].sort((a, b) => Number(a.decision !== null) - Number(b.decision !== null));
   return (
     <div className="mt-6 grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -44,7 +44,7 @@ export function RemixApprovals() {
       </div>
       <aside className="h-fit rounded-2xl border border-paper-line bg-paper p-4">
         <h3 className="font-sans text-[15px] font-semibold">Decision log</h3>
-        <p className="text-xs text-ink-mute">Each decision keeps a snapshot of what was approved. If a rebuild changes the numbers, the Remix comes back here.</p>
+        <p className="text-xs text-ink-mute">Each decision keeps a snapshot of what was approved. If a rebuild changes the numbers, the bundle comes back here.</p>
         <ul className="mt-3 space-y-2 text-sm">
           {data.history.length === 0 && <li className="text-ink-mute">No decisions yet.</li>}
           {data.history.slice(0, 12).map((h) => (
@@ -101,7 +101,7 @@ function Card({ i, onDecide }: { i: ApprovalItem; onDecide: (id: string, d: "app
       </div>
       {r.unverified && r.unverified.length > 0 && (
         <div className="mt-2 flex items-center gap-2 rounded-xl bg-warn-50 px-3 py-2 text-sm text-warn-500"><AlertTriangle className="h-4 w-4" />
-          Check before approving: the package doesn't state {r.unverified.join(", ")}; the Remix's is {r.unverified.map((k) => r.assembled_dna?.[k]).join(", ")}.</div>
+          Check before approving: the package doesn't state {r.unverified.join(", ")}; the bundle's is {r.unverified.map((k) => r.assembled_dna?.[k]).join(", ")}.</div>
       )}
     </div>
   );

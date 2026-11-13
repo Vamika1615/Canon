@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SameSame: one command to set up and run everything, on macOS and Windows.
+"""Canon: one command to set up and run everything, on macOS and Windows.
 
     python start.py            # dev: FastAPI :8000 + Vite :5173 (hot reload)
     python start.py --demo     # stage: build the frontend once, serve everything from FastAPI :8000
@@ -31,7 +31,7 @@ API_PORT, UI_PORT = 8000, 5173
 
 
 def say(msg):
-    print(f"\033[36m[samesame]\033[0m {msg}" if not WIN else f"[samesame] {msg}", flush=True)
+    print(f"\033[36m[canon]\033[0m {msg}" if not WIN else f"[canon] {msg}", flush=True)
 
 
 def run(cmd, cwd=ROOT, **kw):
@@ -52,7 +52,7 @@ def stamp_ok(stamp: Path, value: str):
 
 def ensure_python():
     if sys.version_info < (3, 11):
-        sys.exit(f"SameSame needs Python 3.11+; this is {sys.version.split()[0]}.")
+        sys.exit(f"Canon needs Python 3.11+; this is {sys.version.split()[0]}.")
     if not VPY.exists():
         say("creating virtualenv .venv")
         run([sys.executable, "-m", "venv", VENV])
@@ -160,7 +160,7 @@ def main():
         if not wait_for(f"http://127.0.0.1:{API_PORT}/api/meta"):
             say(f"backend did not come up on :{API_PORT} (port in use?)")
         elif args.demo or wait_for(url):
-            say(f"SameSame is running at {url}  (Ctrl+C to stop)")
+            say(f"Canon is running at {url}  (Ctrl+C to stop)")
             if not args.no_browser:
                 webbrowser.open(url)
         while all(p.poll() is None for p in procs):

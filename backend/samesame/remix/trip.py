@@ -73,7 +73,7 @@ def build(s: E.Settings = E.Settings()) -> dict:
     activity = max(ready, key=lambda r: r["agent_saving_inr"]) if ready else None
     base = {"hotel_id": hid, "zone": zone, "settings": asdict(sz)}
     if not (arrival and departure and activity):
-        return {**base, "status": "not_remixable", "reasons": ["no bundleable airport car or no publishable activity Remix from this zone"]}
+        return {**base, "status": "not_remixable", "reasons": ["no bundleable airport car or no publishable activity bundle from this zone"]}
 
     parts_cost = arrival[1]["cost"] + departure[1]["cost"] + activity["tbo_cost"]
     cost = h_cost + parts_cost

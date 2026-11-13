@@ -132,7 +132,7 @@ def remix_approval_decide(variant_id: str, req: ApprovalRequest):
     try:
         return remix_approvals.decide(variant_id, req.decision, req.approver, req.note)
     except KeyError:
-        raise HTTPException(404, f"{variant_id} is not a Remix awaiting approval")
+        raise HTTPException(404, f"{variant_id} is not a bundle awaiting approval")
 
 
 @app.get("/api/remix/{variant_id}")
@@ -155,7 +155,7 @@ class RemixBookRequest(BaseModel):
 def remix_book_route(req: RemixBookRequest):
     r = remix.result(req.variant_id, remix.settings()) or remix.gap(req.variant_id)
     if r is None or not r.get("parts"):
-        raise HTTPException(404, f"no Remix for {req.variant_id}")
+        raise HTTPException(404, f"no bundle for {req.variant_id}")
     return remix_book.book(r, req.seed)
 
 
@@ -163,7 +163,7 @@ def remix_book_route(req: RemixBookRequest):
 def remix_book_stats(variant_id: str, runs: int = 1000):
     r = remix.result(variant_id, remix.settings())
     if r is None or not r.get("parts") or not r.get("packaged"):
-        raise HTTPException(404, f"no Remix with a package to compare for {variant_id}")
+        raise HTTPException(404, f"no bundle with a package to compare for {variant_id}")
     return remix_book.stats(r, min(runs, 2000))
 
 

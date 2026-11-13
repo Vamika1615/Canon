@@ -63,7 +63,9 @@ Hotel honour rate, predicted for the test window's own mix of lead times vs what
 - Fitted concentrations (empirical Bayes): activity: supplier prior 54.8, cell prior at the search grid's edge (100,000); hotel: supplier prior 39.3, cell prior at the search grid's edge (100,000); ticket: supplier prior 106.9, cell prior at the search grid's edge (100,000); transfer: supplier prior 90.5, cell prior at the search grid's edge (100,000). A large cell prior means lead-time effects look the same for every supplier, so cells borrow heavily from their supplier (capped at the bookings that prior was estimated from).
 - The log comes from our own behaviour model, so this checks that the estimator recovers it from noisy, time-ordered data, not that real suppliers behave this way.
 
-## Remix (sightseeing, client in Deira, 2 adults, 21 days out)
+## Bundles (sightseeing, client in Deira, 2 adults, 21 days out)
+
+*Bundles was called Remix while it was built; the engine and the tables below still use that name.*
 
 Guardrails: agent saves ≥ 3%, TBO margin ≥ 4%, Remix Promise ≥ 95%, arrive ≥ 20 min before the slot; the agent gets 50% of the gap. Reproduce: `python -m samesame.pipeline` (or `python -m samesame.eval.report` on an existing build). Parts and their prices are synthetic (DATA.md).
 

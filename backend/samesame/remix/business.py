@@ -31,4 +31,4 @@ def case(bookings_per_search: float, s: E.Settings = E.Settings()) -> dict:
             "tbo_margin_per_1000_searches": round(margin * per * bookings_per_search, 0),
             "agent_saving_per_1000_searches": round(saving * per * bookings_per_search, 0),
             "avg_margin_per_booking": round(margin / hits, 0) if hits else 0, "pessimistic": s.failure_mult > 1,
-            "note": "SIMULATED: conversion is the simulator's bookings-per-search; matches, margins and savings are computed from the Remix engine."}
+            "note": "SIMULATED: conversion is the simulator's bookings-per-search; matches, margins and savings are computed from the bundle engine."}

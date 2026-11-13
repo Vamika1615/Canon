@@ -236,7 +236,7 @@ export function SameCheck({ r }: { r: RemixResult }) {
   const keys = Object.keys(DNA_LABEL).filter((k) => r.target_dna[k] != null || r.assembled_dna?.[k] != null);
   return (
     <table className="w-full text-[15px]">
-      <thead><tr className="text-left text-xs text-ink-mute"><th className="pb-2 font-medium" /><th className="pb-2 font-medium">{r.packaged ? "Package" : "Agents asked for"}</th><th className="pb-2 font-medium">Remix</th><th /></tr></thead>
+      <thead><tr className="text-left text-xs text-ink-mute"><th className="pb-2 font-medium" /><th className="pb-2 font-medium">{r.packaged ? "Package" : "Agents asked for"}</th><th className="pb-2 font-medium">Bundle</th><th /></tr></thead>
       <tbody>
         {keys.map((k) => {
           const unv = r.unverified?.includes(k);
@@ -267,7 +267,7 @@ function PriceBreakdown({ r }: { r: RemixResult }) {
           <tr className="border-t-2 border-ink/20 font-semibold"><td className="py-1.5">True Price</td><td className="text-right tabular-nums">{inr(pkg.true_price)}</td></tr></tbody></table>
       </div>
       <div>
-        <div className="font-semibold">Remix: what TBO expects to pay</div>
+        <div className="font-semibold">Bundle: what TBO expects to pay</div>
         <table className="mt-2 w-full"><tbody>
           {r.parts!.map((p) => <tr key={p.leg} className="border-t border-paper-line"><td className="py-1.5">{LEG_LABEL[p.leg]} · {SUP[p.supplier_id]}<div className="text-xs text-ink-mute">price + its own price-change and failure risk</div></td><td className="text-right tabular-nums">{inr(p.tbo_cost)}</td></tr>)}
           <tr className="border-t border-paper-line"><td className="py-1.5">Assembly risk<div className="text-xs text-ink-mute">{r.assembly_risk!.assumption}</div></td><td className="text-right tabular-nums">{inr(r.assembly_risk!.amount)}</td></tr>
@@ -292,7 +292,7 @@ function Guardrails({ knobs, setKnobs, r }: { knobs: Knobs; setKnobs: (k: Knobs)
   const checks = r && r.sell != null ? [
     { k: `Agent saves ≥ ${pct(r.settings.min_saving, 0)}`, ok: (r.agent_saving ?? 0) >= r.settings.min_saving, v: pct(r.agent_saving) },
     { k: `TBO margin ≥ ${pct(r.settings.min_margin, 0)}`, ok: (r.margin ?? 0) >= r.settings.min_margin, v: pct(r.margin) },
-    { k: `Remix Promise ≥ ${pct(r.settings.min_promise, 0)}`, ok: (r.promise ?? 0) >= r.settings.min_promise, v: pct(r.promise) },
+    { k: `Bundle Promise ≥ ${pct(r.settings.min_promise, 0)}`, ok: (r.promise ?? 0) >= r.settings.min_promise, v: pct(r.promise) },
     { k: `Slack ≥ ${r.settings.buffer_min} min`, ok: (r.timeline?.slack_min ?? 0) >= r.settings.buffer_min, v: `${r.timeline?.slack_min} min` },
   ] : [];
   return (
@@ -306,7 +306,7 @@ function Guardrails({ knobs, setKnobs, r }: { knobs: Knobs; setKnobs: (k: Knobs)
         {slider("agent_share", "Agent's share of the gap", 0, 1, 0.05, (v) => pct(v, 0))}
         {slider("min_saving", "Minimum agent saving", 0, 0.15, 0.01, (v) => pct(v, 0))}
         {slider("min_margin", "Minimum TBO margin", 0, 0.15, 0.01, (v) => pct(v, 0))}
-        {slider("min_promise", "Minimum Remix Promise", 0.8, 0.99, 0.01, (v) => pct(v, 0))}
+        {slider("min_promise", "Minimum bundle Promise", 0.8, 0.99, 0.01, (v) => pct(v, 0))}
         {slider("buffer_min", "Arrive before the slot (min)", 0, 45, 5, (v) => `${v}`)}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.preset === "pessimistic"}
           onChange={(e) => setDraft({ ...draft, preset: e.target.checked ? "pessimistic" : "" })} />Pessimistic: transfers +30%, parts fail 1.5× as often</label>
@@ -397,7 +397,7 @@ export function BookRemix({ r, active, demoSeed, seedNote, withStats = true, tri
       )}
       {stats && (
         <div className="mt-4 rounded-2xl bg-paper-warm p-4">
-          <div className="font-semibold">Seeds 1 to {stats.runs.toLocaleString("en-IN")}: Remix vs the best package, same draws</div>
+          <div className="font-semibold">Seeds 1 to {stats.runs.toLocaleString("en-IN")}: bundle vs the best package, same draws</div>
           {(["remix", "package"] as const).map((k) => (
             <div key={k} className="mt-2 flex items-center gap-3">
               <div className="w-20 shrink-0 text-sm font-semibold capitalize">{k}</div>
@@ -407,7 +407,7 @@ export function BookRemix({ r, active, demoSeed, seedNote, withStats = true, tri
               <div className="w-[420px] shrink-0 text-xs text-ink-soft">{Object.entries(stats[k]).filter(([, n]) => n > 0).map(([o, n]) => `${OUTCOME[o].label.toLowerCase()} ${((100 * n) / stats.runs).toFixed(1)}%`).join(" · ")}</div>
             </div>
           ))}
-          <div className="mt-2 text-sm text-ink-soft">Average paid: Remix {inr(stats.remix_avg_paid)} (TBO, to suppliers) · package {inr(stats.package_avg_paid)} (agent, to the packager).</div>
+          <div className="mt-2 text-sm text-ink-soft">Average paid: bundle {inr(stats.remix_avg_paid)} (TBO, to suppliers) · package {inr(stats.package_avg_paid)} (agent, to the packager).</div>
         </div>
       )}
     </section>

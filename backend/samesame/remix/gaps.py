@@ -142,7 +142,7 @@ def build(t: dict, n: int, s: E.Settings) -> dict:
         if margin < s.min_margin:
             blocks.append(f"TBO margin {margin:.1%}, below the {s.min_margin:.0%} guardrail")
     if pr["p_all"] < s.min_promise:
-        blocks.append(f"Remix Promise {pr['p_all']:.1%}, below the {s.min_promise:.0%} guardrail")
+        blocks.append(f"Bundle Promise {pr['p_all']:.1%}, below the {s.min_promise:.0%} guardrail")
     return {**base, "status": "blocked" if blocks else "ready",
             "reasons": blocks or [f"nobody sells this; {n} agent searches in 90 days asked for it"],
             "assembled_dna": assembled, "unverified": unverified, "parts": pr["parts"], "sticker": round(sticker, 2),
