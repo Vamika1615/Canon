@@ -1,6 +1,7 @@
 """Canon's catalogue: supplier sheets in any layout -> stored imports -> one catalogue with past inventory, decided by people."""
 import io
 
+import openpyxl
 import pytest
 from fastapi.testclient import TestClient
 
@@ -104,6 +105,19 @@ def test_import_lifecycle(plover):
         assert (c["sheet_suppliers"] == ["Plover"]) == (c["sheet_rates"] > 0)
     assert in_area & {h["final"]["id"] for h in matched}
     assert {h["id"] for h in srch["from_sheets"]} == {h["final"]["id"] for h in new}
+    # clean downloads: one row per rate whatever the layout, supplier's words next to the catalogue's
+    r = client.get(f"/api/imports/{iid}/clean")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.openxmlformats")
+    wb = openpyxl.load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames == ["Rates", "Hotels", "Terms", "About"]
+    rows = list(wb["Rates"].iter_rows(values_only=True))
+    assert rows[0][:5] == ("Supplier", "Hotel (as written)", "Catalogue hotel", "Catalogue ID", "Hotel match")
+    assert len(rows) - 1 == applied["meta"]["summary"]["rates"]
+    assert any(x[3] == hid and x[7] for x in rows[1:])                   # matched rates carry the catalogue hotel and room
+    assert wb["Terms"].max_row > 1
+    cat = openpyxl.load_workbook(io.BytesIO(client.get("/api/catalogue/export").content))
+    assert cat["Rates"].max_row - 1 == s["sheet_rates"]                  # every applied rate, nothing more
+    assert client.get("/api/imports/nope/clean").status_code == 404
     # a hotel the catalogue didn't have becomes one, with its rooms and rates
     nh =client.get(f"/api/catalogue/hotels/{new[0]['final']['id']}").json()
     assert nh["kind"] == "imported" and nh["rooms"] and len(nh["rates"]) == sum(r["rate_count"] for r in new[0]["rooms"])
@@ -122,7 +136,6 @@ def test_import_lifecycle(plover):
     assert any(p["sheet_id"] == w["sheet_id"] for p in client.get("/api/catalogue/pending").json())
 
     # next year's sheet: the hotel the first import created is matched, not duplicated
-    openpyxl = pytest.importorskip("openpyxl")
     wb = openpyxl.load_workbook(io.BytesIO(plover))
     ws = wb.worksheets[0]
     ws["A1"] = "2028 USD Group Rates - Plover Travel (SYNTHETIC SAMPLE)"

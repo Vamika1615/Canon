@@ -97,7 +97,14 @@ function ImportList({ list, selected, onSelect }: { list: ImportMeta[] | null; s
   if (!list.length) return null;
   return (
     <div>
-      <div className="text-xs font-semibold uppercase tracking-wide text-ink-mute">Imports · {list.length}</div>
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-xs font-semibold uppercase tracking-wide text-ink-mute">Imports · {list.length}</div>
+        {list.some((m) => m.status === "applied") && (
+          <Tip content="Every rate from every sheet added to the catalogue, matched to catalogue hotels and rooms, in one clean workbook">
+            <a href="/api/catalogue/export" className="flex items-center gap-1 text-xs font-semibold text-accent-700 hover:underline"><Download className="h-3.5 w-3.5" />All sheet rates (Excel)</a>
+          </Tip>
+        )}
+      </div>
       <ul className="mt-2 space-y-0.5">
         {list.map((m) => (
           <li key={m.id}>
@@ -167,6 +174,8 @@ function ImportDetail({ id, onChange }: { id: string; onChange: () => void }) {
             <Tip content="Read the stored file again against today's catalogue (after a rebuild, or after other sheets were added)">
               <button onClick={() => act("recheck")} disabled={!!busy} className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper-warm">
                 <RefreshCw className={cn("h-4 w-4", busy === "recheck" && "animate-spin")} />Re-check</button></Tip>
+            <Tip content="One row per rate, whatever layout the supplier used: their hotel and room names next to the catalogue's, plus the hotels and the terms. Rows waiting for a person are shaded.">
+              <a href={`/api/imports/${id}/clean`} className="flex items-center gap-1.5 rounded-full border border-accent-700 px-3 py-2 text-sm font-semibold text-accent-700 hover:bg-accent-50"><FileSpreadsheet className="h-4 w-4" />Clean Excel</a></Tip>
             <a href={`/api/imports/${id}/source`} className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper-warm"><Download className="h-4 w-4" />Original</a>
           </div>
         </div>

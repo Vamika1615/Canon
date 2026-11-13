@@ -91,6 +91,8 @@ The top bar has three sections. Press `.` to show the presenter step indicator, 
   - **Restore.**
   - **Re-check:** matches again against the current catalogue.
   - **Original:** downloads the original file.
+  - **Clean Excel:** downloads the import as one clean table: one row per rate whatever the supplier's layout, with the supplier's hotel and room names next to the catalogue's, plus Hotels and Terms tabs. Rows still waiting for a person are shaded.
+  - **All sheet rates (Excel):** above the import history; every rate from every sheet added to the catalogue, in the same format.
 - **Import history:** every sheet ever imported. Importing the same file twice gives the same import, not a duplicate.
 
 **Hotels `/hotels`: the agent's search.** Deira, Baniyas Square, 3 nights, 2 adults, 4★ and up, wants breakfast.

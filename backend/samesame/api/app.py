@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from samesame import city, config, images, placeholders, review, service, store
+from samesame.catalogue import export as cat_export
 from samesame.catalogue import imports as cat_imports
 from samesame.catalogue import view as catalogue
 from samesame.ingest import sheet as sheets
@@ -245,6 +246,23 @@ def imports_undo(audit_id: str):
 @app.get("/api/imports/{import_id}")
 def imports_get(import_id: str):
     return _import_or_404(catalogue.import_view, import_id)
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@app.get("/api/imports/{import_id}/clean")
+def imports_clean(import_id: str):
+    """The import as one clean table: a row per rate, supplier's words next to the catalogue's, plus hotels and terms."""
+    data, filename = _import_or_404(cat_export.import_workbook, import_id)
+    return Response(data, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@app.get("/api/catalogue/export")
+def catalogue_export():
+    """Every contracted rate in the catalogue, from all applied supplier sheets, in one clean workbook."""
+    return Response(cat_export.catalogue_workbook(), media_type=XLSX,
+                    headers={"Content-Disposition": 'attachment; filename="canon_catalogue_sheet_rates.xlsx"'})
 
 
 @app.get("/api/imports/{import_id}/source")
