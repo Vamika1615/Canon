@@ -123,6 +123,7 @@ def ensure_frontend_build(npm, force):
 def ask_yes(question):
     """True only for an explicit yes. No terminal (piped, CI) or Ctrl+D means no."""
     if not sys.stdin.isatty():
+        say(f"{question} -> no (no terminal to type an answer in; run with --rebuild to start fresh)")
         return False
     try:
         return input(f"[canon] {question} [y/N] ").strip().lower() in ("y", "yes")
