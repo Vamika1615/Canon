@@ -4,7 +4,11 @@
     python start.py            # dev: FastAPI :8000 + Vite :5173 (hot reload)
     python start.py --demo     # stage: build the frontend once, serve everything from FastAPI :8000
     python start.py --rebuild  # re-run the data/model pipeline (and frontend build in --demo)
+    python start.py --keep     # don't ask; run what's already built on this machine
     python start.py --test     # run backend tests and exit
+
+Without --rebuild or --keep, it asks "Start fresh? [y/N]". y rebuilds the data, models (and frontend in
+--demo) from scratch, and offers to set your imported sheets aside. Anything else runs what's already built.
 
 First run needs network (pip, npm, model download). After that it runs fully offline.
 Stdlib only: this file runs before the virtualenv exists.
@@ -116,6 +120,29 @@ def ensure_frontend_build(npm, force):
         run([npm, "run", "build"], cwd=FRONTEND)
 
 
+def ask_yes(question):
+    """True only for an explicit yes. No terminal (piped, CI) or Ctrl+D means no."""
+    if not sys.stdin.isatty():
+        return False
+    try:
+        return input(f"[canon] {question} [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def set_imports_aside():
+    """Move data/imports to data/imports_backup_<time>, so the catalogue starts without uploaded sheets.
+    Nothing is deleted: move the folder back to restore them."""
+    imports = ROOT / "data" / "imports"
+    if not imports.exists() or not any(imports.iterdir()):
+        return
+    count = sum(1 for p in imports.iterdir() if p.is_dir())
+    if ask_yes(f"Also set aside your {count} imported supplier sheet(s)? They are moved to a backup folder, not deleted."):
+        backup = imports.with_name(f"imports_backup_{time.strftime('%Y%m%d-%H%M%S')}")
+        imports.rename(backup)
+        say(f"imported sheets moved to {backup.relative_to(ROOT)} (move it back to data/imports to restore)")
+
+
 def wait_for(url, timeout=60):
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -130,11 +157,19 @@ def wait_for(url, timeout=60):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--demo", action="store_true", help="single-port stage mode (prebuilt frontend)")
-    ap.add_argument("--rebuild", action="store_true", help="re-run pipeline and frontend build")
+    ap.add_argument("--rebuild", action="store_true", help="re-run pipeline and frontend build (start fresh, no question)")
+    ap.add_argument("--keep", action="store_true", help="run what's already built (no question)")
     ap.add_argument("--skip-install", action="store_true", help="offline: do not touch pip/npm")
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--test", action="store_true", help="run backend tests and exit")
     args = ap.parse_args()
+
+    if not (args.rebuild or args.keep or args.test):
+        if ask_yes("Start fresh? This rebuilds the data and models from scratch (takes a few minutes)."):
+            args.rebuild = True
+            set_imports_aside()
+        else:
+            say("using what's already built on this machine")
 
     if not args.skip_install:
         ensure_python()
