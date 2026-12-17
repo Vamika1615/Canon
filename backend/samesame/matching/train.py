@@ -50,6 +50,19 @@ def labels(listing_ids_a, listing_ids_b) -> tuple[np.ndarray, np.ndarray, np.nda
     return y, ha, hb, ok
 
 
+def room_labels() -> tuple[dict, dict]:
+    """Training labels for the room model (room_model.py): supplier room -> true room, and -> true hotel."""
+    rt = pl.read_parquet(config.BUILD / "room_truth.parquet")
+    room = dict(zip(rt["supplier_room_id"], rt["room_id"]))
+    return room, {k: v.rsplit(":", 1)[0] for k, v in room.items()}
+
+
+def tour_labels() -> dict:
+    """Training labels for the tour model (variants/tour_model.py): listing -> true product."""
+    at = pl.read_parquet(config.BUILD / "activity_truth.parquet")
+    return dict(zip(at["listing_id"], at["variant_id"]))
+
+
 def fit(X: np.ndarray, y: np.ndarray, ha: np.ndarray, hb: np.ndarray, ok: np.ndarray) -> tuple[lgb.Booster, np.ndarray, dict]:
     """Out-of-fold scoring, grouped by hotel.
 

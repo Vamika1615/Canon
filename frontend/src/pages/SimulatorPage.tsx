@@ -5,6 +5,7 @@ import { usePresenterAction } from "@/lib/presenter";
 import { ErrorState, Loading } from "@/components/States";
 import { cn } from "@/components/ui";
 import { MatcherQuality } from "@/components/MatcherQuality";
+import { MappingModels } from "@/components/MappingModels";
 import { PageHeader } from "@/components/PageHeader";
 
 const DEFAULTS: SimParams = { sessions: 50000, price_sensitivity: 0.6, dup_abandon: 0.08, failure_scale: 1.0, seed: 7 };
@@ -105,6 +106,7 @@ export default function SimulatorPage() {
         </div>
       </div>
       <div className="mt-6"><MatcherQuality /></div>
+      <div className="mt-6"><MappingModels /></div>
     </div>
   );
 }

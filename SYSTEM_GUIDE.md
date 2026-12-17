@@ -52,6 +52,9 @@ supplier sheet ─► layout reader ─► name + room matching ─► draft imp
 | **Import engine** | `backend/samesame/ingest/sheet.py` | Matches hotels (model or strict name rule) and rooms (code → name → tier/bed/view). |
 | **Imports store** | `backend/samesame/catalogue/imports.py` | Keeps each import in `data/imports/<id>/`: the original file, the result and a status (draft, applied or removed). Decisions go to an append-only log; undo appends a row. |
 | **Catalogue view** | `backend/samesame/catalogue/view.py` | Rebuilds the catalogue from inventory + applied imports + decisions, and caches it until a file changes. |
+| **Room model** | `backend/samesame/matching/room_model.py` | LightGBM "same room?" scorer on top of the room parser: name similarity, tier/bed/view agreement, Rate DNA prices, context. Never merges rooms that state a different bed or view. Names it can't place go to a person with its pick (right 13 of 13). |
+| **Rate DNA** | `backend/samesame/matching/rate_dna.py` | Reads each rate's text ("Incl. ABF cxl free till 72h") into board, cancellation and window; a window the text doesn't give comes from the supplier contract. True Price uses these terms. |
+| **Tour model** | `backend/samesame/variants/dna.py`, `variants/tour_model.py` | Tour DNA v2 (group, guide language, time slots, "private car" = private transfer) plus a LightGBM "same tour?" scorer for listings the rules can't place. Compares only listings of one attraction: about 150 ms per 1,000 listings. |
 | **Hotel engine** | `service.py`, `store.py` | Clusters 1,267 supplier listings into 319 hotels, ranks them, computes True Price, books with failover. |
 | **API** | `backend/samesame/api/app.py` (FastAPI) | `/api/imports/*`, `/api/catalogue/*`, `/api/hotels/*`, `/api/activities/*`, `/api/remix/*`, … |
 | **Frontend** | `frontend/` (React + Vite + Tailwind) | Built once, then served by the backend at http://localhost:8000. |
@@ -152,6 +155,7 @@ The top bar has three sections. Press `.` to show the presenter step indicator, 
   - 100% precision on held-out brands for hotels, rooms and tours;
   - 0 of 42 real look-alike pairs merged;
   - an upper bound, because we wrote both sides.
+- **Room and tour mapping models:** precision and recall of the parser/rules alone, the model alone and both together; Rate DNA accuracy; the speed benchmark.
 - **Labelled placeholder:** the "+32% bookings" chart is a placeholder, so don't quote it.
 
 ### Bundles (what a clean catalogue makes possible)
@@ -231,6 +235,10 @@ The three suppliers are fictional, and so are the two hotels marked (SYNTHETIC).
 | Plover sample | 432 rates, 5 hotels, 5/5 correct against its answer key |
 | Weaver sample | 28/28 hotels, 67/67 rooms correct |
 | True Price example | Kestrel ₹18,600 sticker → 4th at ₹24,175; Mynah ₹20,100 → best at ₹20,773 |
+| Room mapping | 0 wrong merges; the room model's pick for unreadable names ("RBR Room") right 13 of 13 |
+| Rate DNA | 7,763 rates in 12 wordings read 100% right (board, refundable, window) |
+| Tour mapping | 168 listings → 69 products, 0 wrong merges; ~150 ms per 1,000 listings, 30k pairs scored instead of 51M |
+| Things to do ranking | booked tour in the top 10: 63% (Canon) vs 28% (cheapest first) |
 | Bundles | 4 of 30 packages pass every rule; helicopter saves 11.9%, TBO keeps 13.5% |
 
 ## 7. Honest limits

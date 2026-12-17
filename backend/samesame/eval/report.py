@@ -107,8 +107,10 @@ def compute() -> dict:
                               "n_val": m["n_val"], "scoring": m.get("scoring", "")}}
     disc = config.BUILD / "discover.json"
     r_discover = json.loads(disc.read_text(encoding="utf-8")) if disc.exists() else None
+    mapping = {k: json.loads((config.BUILD / f"{k}.json").read_text(encoding="utf-8"))
+               for k in ("rooms", "tours") if (config.BUILD / f"{k}.json").exists()}
     return {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "hotels": hotels, "hard_negatives": hard, "rooms": rooms,
-            "activities": acts, "routing": routing, "blind": blind_metrics(cl, rm, am), "promise": promise_metrics(), "remix": remix_metrics(), "naming": naming_metrics(hold), "discover": r_discover, "matcher": {k: m[k] for k in (
+            "activities": acts, "routing": routing, "blind": blind_metrics(cl, rm, am), "promise": promise_metrics(), "remix": remix_metrics(), "naming": naming_metrics(hold), "discover": r_discover, "mapping_v2": mapping or None, "matcher": {k: m[k] for k in (
                 "n_train", "train_pos", "excluded_holdout", "embeddings", "importance", "seconds")}}
 
 
@@ -400,6 +402,7 @@ def render(r: dict) -> str:
         "",
         *_render_remix(r["remix"]),
         *_render_naming(r["naming"]),
+        *_render_mapping(r.get("mapping_v2")),
         *_render_discover(r.get("discover")),
         "",
         "## Caveats (read before quoting any number above)",
@@ -424,6 +427,47 @@ def main():
     b = r["blind"]["by_type"]
     print("eval:", json.dumps({k: (v["vs_generator"]["precision"], v["vs_generator"]["recall"]) for k, v in b.items()}),
           "hotels all", (r["hotels"]["all"]["precision"], r["hotels"]["all"]["recall"]))
+
+
+def _render_mapping(m: dict | None) -> list[str]:
+    if not m:
+        return []
+    out = ["", "## Mapping v2: room model, Rate DNA, tour model (all LightGBM or rules; 0 LLM tokens)", ""]
+    pr = lambda x: f"{_f(x['precision'])} | {_f(x['recall'])} | {x['false_merges']} | {x['missed']}"  # noqa: E731
+    if rm := m.get("rooms"):
+        rd = rm["rate_dna"]
+        out += [f"**Rooms.** {rm['pairs']:,} room pairs inside predicted hotels ({rm['true_pairs']:,} truly the same room); "
+                f"{rm['hard_rule_blocked']:,} blocked by never-merge rules (different stated tier, bed or view; one supplier lists both). "
+                "Model scores are out-of-fold, grouped by hotel.", "",
+                "| Room mapping | Precision | Recall | False merges | Missed |", "|---|---|---|---|---|",
+                f"| Parser alone | {pr(rm['parser'])} |", f"| Model alone (p ≥ {rm['thresholds']['auto']}) | {pr(rm['model'])} |",
+                f"| **Parser + model (served)** | {pr(rm['combined'])} |", "",
+                f"- Names the parser can't read (only the hotel's name, e.g. \"RBR Room\"): {rm['unread_rooms']}. "
+                f"Auto-attached by the model: {rm['attached']}; sent to a person with the model's pick: {rm['suggested']}, "
+                f"and that pick is right for **{rm['suggested_right']} of {rm['suggested']}**.",
+                f"- Top signals: " + ", ".join(f"{k} {v:.0%}" for k, v in list(rm["importance"].items())[:4]) +
+                f". Scoring cost: {rm['score_us_per_pair']} µs per pair on a laptop CPU.",
+                f"- Missed pairs left are rooms in hotels the hotel matcher split, plus unread names waiting for a person.",
+                "", f"**Rate DNA.** {rd['offers']:,} offers ({rd['distinct_texts']} distinct rate texts) read from text alone: board "
+                f"{rd['board']:.1%}, refundable or not {rd['refundable']:.1%}, cancellation window {rd['window']:.1%} correct vs the feed's "
+                f"structured fields. Window stated in the text for {rd['window_stated']:,} refundable offers; taken from the supplier contract "
+                f"for {rd['window_from_contract']:,} (\"Free Cancellation\" with no window). The app prices offers on these read terms."]
+    if t := m.get("tours"):
+        b = t["benchmark"]
+        out += ["", f"**Tours.** {t['pairs_compared']:,} listing pairs compared (same attraction only, vs {t['pairs_without_blocking']:,} "
+                f"without blocking); {t['true_pairs']} truly the same product.", "",
+                "| Tour grouping | Precision | Recall | False merges | Missed |", "|---|---|---|---|---|",
+                f"| Tour DNA v2 rules | {pr(t['rules'])} |", f"| Model alone (p ≥ {t['thresholds']['auto']}) | {pr(t['model'])} |",
+                f"| **Rules + model (served)** | {pr(t['combined'])} |", "",
+                f"- New DNA fields: group (private / small group / shared), guide language, more time slots; \"private car\" now reads as a "
+                f"private hotel transfer.",
+                f"- Listings the rules kept apart: {t['kept_apart_by_rules']}; auto-joined {t['attached']}, sent to a person with the model's pick "
+                f"{t['suggested']} (pick right: {t['decided_right']}).",
+                f"- Top signals: " + ", ".join(f"{k} {v:.0%}" for k, v in list(t["importance"].items())[:4]) + ".",
+                f"- Speed: catalogue copied into {b['listings']:,} listings across cities: rules {b['rules_ms_per_1000']:g} ms and model "
+                f"{b['model_ms_per_1000']:g} ms per 1,000 listings ({b['pairs_scored']:,} pairs scored instead of {b['pairs_without_blocking']:,})."]
+    out += ["", "Labels for training and scoring are the generator's answers; the same caveat as above applies (we wrote both sides)."]
+    return out
 
 
 def _render_discover(d: dict | None) -> list[str]:

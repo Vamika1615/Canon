@@ -12,7 +12,8 @@ from rapidfuzz import fuzz
 
 from samesame.ranking.score import haversine_m
 
-FIELDS = ["pickup", "meals", "access", "option", "cancel", "stops", "duration", "slot"]
+FIELDS = ["pickup", "meals", "access", "option", "cancel", "stops", "duration", "slot", "group", "language"]
+DESCRIPTIVE = ("option", "cancel", "duration", "slot", "group", "language")
 
 
 def _has(t, *pats):
@@ -28,7 +29,7 @@ def extract(title: str, desc: str) -> dict:
         d["pickup"] = "Meeting point"
     elif _has(t, r"\bpier\b"):
         d["pickup"] = "Pier check-in"
-    elif pickup and private:
+    elif (pickup or _has(t, r"(private|pvt) car")) and private:      # "private car" is a private transfer from the hotel
         d["pickup"] = "Private hotel pickup"
     elif pickup:
         d["pickup"] = "Shared hotel pickup"
@@ -68,6 +69,24 @@ def extract(title: str, desc: str) -> dict:
         d["duration"] = f"{float(m.group(1)):g} h"
     if _has(t, r"\bmorning\b"):
         d["slot"] = "Morning"
+    elif _has(t, r"\bafternoon\b"):
+        d["slot"] = "Afternoon"
+    elif _has(t, r"\bevening\b(?! slot)"):
+        d["slot"] = "Evening"
+    elif _has(t, r"\bnight\b"):
+        d["slot"] = "Night"
+    # Tour DNA v2: who you share it with, and the guide's language (both descriptive: unstated matches anything)
+    if private:
+        d["group"] = "Private"
+    elif _has(t, r"small group"):
+        d["group"] = "Small group"
+    elif _has(t, r"\bshared\b", r"join[- ]in", r"\bsic\b"):
+        d["group"] = "Shared"
+    for pat, lang in [(r"\bhindi\b", "Hindi"), (r"\barabic\b", "Arabic"), (r"\b(russian)\b", "Russian"),
+                      (r"\b(english|eng)\b[- ]?(speaking )?guide|\bin english\b", "English")]:
+        if re.search(pat, t):
+            d["language"] = lang
+            break
     for k, v in DEFAULTS.items():
         d.setdefault(k, v)
     return d
@@ -90,7 +109,7 @@ def compatible(a: dict, b: dict) -> bool:
     for k in STRICT:
         if a[k] != b[k]:
             return False
-    for k in ("option", "cancel", "duration", "slot"):
+    for k in DESCRIPTIVE:
         if k in a and k in b and _family(k, a[k]) != _family(k, b[k]):
             return False
     return True

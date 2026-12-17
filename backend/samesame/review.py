@@ -69,30 +69,36 @@ def _items() -> tuple[list[ReviewItem], dict]:
     # rooms whose view had to be borrowed: pair them with the sibling that states it
     rooms = [r for r in s.supplier_rooms.values() if r["note"]]
     for r in sorted(rooms, key=lambda r: (r["confidence"], r["supplier_room_id"]))[:15]:
-        sib = next((x for x in s.supplier_rooms.values() if x["room_id"] == r["room_id"] and not x["note"]
+        target = r.get("suggested_room_id") or r["room_id"]           # unread names: compare with the room model's pick
+        sib = next((x for x in s.supplier_rooms.values() if x["room_id"] == target and not x["note"]
                     and x["listing_id"] != r["listing_id"]), None)
         if not sib:
             continue
         hotel = store.get().listings[r["listing_id"]]["name"]
         pid = _pid("room", r["supplier_room_id"], sib["supplier_room_id"])
         keys[pid] = ("room", r["supplier_room_id"], sib["supplier_room_id"])
-        items.append(ReviewItem(pair_id=pid, entity_type="room", model_p=r["confidence"], model_relation="SAME", routed_by="gray_zone",
+        items.append(ReviewItem(pair_id=pid, entity_type="room", model_p=r.get("model_p") or r["confidence"], model_relation="SAME", routed_by="gray_zone",
                                 left=ReviewSide(id=r["supplier_room_id"], supplier=SUPPLIERS[r["supplier_id"]], title=r["raw_name"], fields={"Hotel": hotel}),
                                 right=ReviewSide(id=sib["supplier_room_id"], supplier=SUPPLIERS[sib["supplier_id"]], title=sib["raw_name"],
                                                  fields={"Hotel": s.listings[sib["listing_id"]]["name"]}),
-                                reasons=[r["note"], f"Parser confidence {r['confidence']:.2f}"]))
+                                reasons=[r["note"], f"Room model p(same) {r['model_p']:.2f}: below the auto-attach bar, so a person confirms"
+                                         if r.get("model_p") is not None else f"Parser confidence {r['confidence']:.2f}"]))
     # sightseeing listings that fit two variants
     for v in (v for vs in s.variants_of.values() for v in vs if v["ambiguous"]):
         m = s.act_listings_of[v["variant_id"]][0]
-        others = [o for x in s.variants_of[v["attraction_id"]] if x["variant_id"] != v["variant_id"] and not x["ambiguous"]
-                  for o in s.act_listings_of[x["variant_id"]][:1]]
+        others = [o for x in sorted(s.variants_of[v["attraction_id"]], key=lambda x: x["variant_id"] != v.get("suggested_group"))
+                  if x["variant_id"] != v["variant_id"] and not x["ambiguous"] for o in s.act_listings_of[x["variant_id"]][:1]]
         for o in others[:2]:
             pid = _pid("activity", m["listing_id"], o["listing_id"])
             keys[pid] = ("activity", m["listing_id"], o["listing_id"])
-            items.append(ReviewItem(pair_id=pid, entity_type="activity", model_p=0.5, model_relation="SAME", routed_by="gray_zone",
+            picked = s.variant_of.get(o["listing_id"]) == v.get("suggested_group")
+            items.append(ReviewItem(pair_id=pid, entity_type="activity", model_p=v["model_p"] if picked and v.get("model_p") else 0.5,
+                                    model_relation="SAME", routed_by="gray_zone",
                                     left=ReviewSide(id=m["listing_id"], supplier=SUPPLIERS[m["supplier_id"]], title=m["title"], fields={"Description": m["description"]}),
                                     right=ReviewSide(id=o["listing_id"], supplier=SUPPLIERS[o["supplier_id"]], title=o["title"], fields={"Description": o["description"]}),
-                                    reasons=["Listing doesn't state the option it sells; it fits more than one variant", "Kept apart (precision first) until a human decides"]))
+                                    reasons=["Listing doesn't state the option it sells; it fits more than one variant",
+                                             f"Tour model's pick (p = {v['model_p']:.2f}, price and wording): below the auto-join bar" if picked and v.get("model_p")
+                                             else "Kept apart (precision first) until a human decides"]))
     return items, keys
 
 

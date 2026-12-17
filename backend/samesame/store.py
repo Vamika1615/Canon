@@ -63,7 +63,11 @@ def get() -> Store:
     listings = {l["listing_id"]: l for l in _rows("hotel_listings")}
     cluster_of = dict(pl.read_parquet(config.BUILD / "hotel_clusters.parquet").iter_rows())
     rmap = {r["supplier_room_id"]: r for r in _rows("room_map")}
-    offers = [{**o, "hotel_id": cluster_of[o["listing_id"]], "room_id": rmap[o["supplier_room_id"]]["room_id"]} for o in _rows("offers")]
+    rate = {r["offer_id"]: r for r in _rows("rate_map")} if (config.BUILD / "rate_map.parquet").exists() else {}
+    # Rate DNA (matching/rate_dna.py): board and cancellation as read from the rate text replace the feed's own fields
+    offers = [{**o, **{k: rate[o["offer_id"]][k] for k in ("board", "refundable_days", "pay_due_days", "window_source")
+                       if o["offer_id"] in rate},
+               "hotel_id": cluster_of[o["listing_id"]], "room_id": rmap[o["supplier_room_id"]]["room_id"]} for o in _rows("offers")]
     rooms_of: dict = {}
     for r in rmap.values():
         rooms = rooms_of.setdefault(r["cluster_id"], {})
@@ -78,14 +82,18 @@ def get() -> Store:
         members = [{**acts[m["listing_id"]], "dna": json.loads(m["dna"]), "variant_id": gid} for m in ms]
         act_listings_of[gid] = members
         variants_of.setdefault(ms[0]["attraction_id"], []).append(
-            {"variant_id": gid, "attraction_id": ms[0]["attraction_id"], "ambiguous": any(m["ambiguous"] for m in ms), **dna.summarise(members)})
+            {"variant_id": gid, "attraction_id": ms[0]["attraction_id"], "ambiguous": any(m["ambiguous"] for m in ms),
+             "suggested_group": next((m.get("suggested_group") for m in ms if m.get("suggested_group")), None),
+             "model_p": next((m.get("model_p") for m in ms if m.get("model_p") is not None), None), **dna.summarise(members)})
     images = _rows("images") if (config.BUILD / "images.parquet").exists() else []
     return Store(
         listings=listings, cluster_of=cluster_of,
         listings_of=_group([{**l, "hotel_id": cluster_of[l["listing_id"]]} for l in listings.values()], "hotel_id"),
         rooms_of={c: list(v.values()) for c, v in rooms_of.items()},
         supplier_rooms={r["supplier_room_id"]: {**r, "room_id": rmap[r["supplier_room_id"]]["room_id"],
-                                                 "confidence": rmap[r["supplier_room_id"]]["confidence"], "note": rmap[r["supplier_room_id"]]["note"]}
+                                                 "confidence": rmap[r["supplier_room_id"]]["confidence"], "note": rmap[r["supplier_room_id"]]["note"],
+                                                 "suggested_room_id": rmap[r["supplier_room_id"]].get("suggested_room_id"),
+                                                 "model_p": rmap[r["supplier_room_id"]].get("model_p")}
                         for r in _rows("supplier_rooms")},
         offers_of=_group(offers, "hotel_id"), offers_by_listing=_group(offers, "listing_id"), offer={o["offer_id"]: o for o in offers},
         attractions={a["attraction_id"]: a for a in _rows("attractions")}, variants_of=variants_of,

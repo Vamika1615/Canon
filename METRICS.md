@@ -12,7 +12,7 @@ We call this set **held-out**, not blind: the model never trained on these famil
 |---|---|---|---|---|---|---|
 | hotel | 58 | 1.000 | 0.975 | 0 | — | — |
 | room | 40 | 1.000 | 0.850 | 0 | — | — |
-| activity | 30 | 1.000 | 0.933 | 0 | — | — |
+| activity | 30 | 1.000 | 1.000 | 0 | — | — |
 
 ## Whole catalogue vs generator truth (pairwise)
 
@@ -23,12 +23,12 @@ We call this set **held-out**, not blind: the model never trained on these famil
 | hotel | trained on | 1.000 | 0.965 | 2023 | 0 | 71 |
 | room | all | 1.000 | 0.959 | 5530 | 0 | 225 |
 | room | held out | 1.000 | 0.962 | 530 | 0 | 20 |
-| activity | all | 1.000 | 0.977 | 132 | 0 | 3 |
+| activity | all | 1.000 | 0.992 | 132 | 0 | 1 |
 
 - Hotels: 1267 listings → 319 clusters (truth: 300 hotels; 35 in held-out families).
 - Hard negatives (real same-brand hotels < 3 km apart): 0 of 42 wrongly merged. Only 0 of those pairs are held out (0 merged); the other 42 were scored out-of-fold, so the model never saw their labels.
 - Rooms: 4610 supplier room names; 0.9% mapped with confidence under 0.8.
-- Sightseeing: 168 listings → 70 variants (truth 68); attraction assignment 100.0%; 1 listing(s) kept apart for review because they don't say which option they sell.
+- Sightseeing: 168 listings → 69 variants (truth 68); attraction assignment 100.0%; 1 listing(s) kept apart for review because they don't say which option they sell.
 
 ## Routing
 
@@ -71,7 +71,7 @@ Guardrails: agent saves ≥ 3%, TBO margin ≥ 4%, Remix Promise ≥ 95%, arrive
 
 | Multi-part packages | SAME Remix exists | Cheaper on True Price | Passes every guardrail | Package cheaper |
 |---|---|---|---|---|
-| 30 | 17 (57%) | 10 | **4 (13%)** | 7 |
+| 29 | 17 (59%) | 10 | **4 (14%)** | 7 |
 
 | Publishable Remix | Agent saves | TBO margin | Remix Promise (est.) | Secured in sandbox, seeds 1–1,000 | Suppliers |
 |---|---|---|---|---|---|
@@ -116,9 +116,9 @@ Sandbox outcomes over seeds 1–1,000 (same draws), Remix vs its best package:
 - IMG Worlds of Adventure · Shared hotel pickup: Remix Promise 91.5%, below the 95% guardrail
 - Ski Dubai · Shared hotel pickup: Remix Promise 82.9%, below the 95% guardrail
 
-**No valid assembly (first reason):** no supplier sells a ticket with the same DNA on its own (7); transfer rate is package-only (4); no outbound transfer fits the 15:30 slot (1); no outbound transfer fits the 15:00 slot (1)
+**No valid assembly (first reason):** no supplier sells a ticket with the same DNA on its own (6); transfer rate is package-only (4); no outbound transfer fits the 15:30 slot (1); no outbound transfer fits the 15:00 slot (1)
 
-**Pessimistic preset** (transfers +30%, part failures ×1.5): 2 of 30 pass (helicopter-g1, img-worlds-g1).
+**Pessimistic preset** (transfers +30%, part failures ×1.5): 2 of 29 pass (helicopter-g1, img-worlds-g1).
 
 **By client zone** (passes every guardrail): deira 4, bur-dubai 5, downtown 5, marina 3, palm 4, dxb 5.
 
@@ -148,21 +148,52 @@ Suppliers write one hotel as "Hilton Garden Inn Dubai Deira" and "HGI Dubai Deir
 - **Weaver's sample sheet** (a fictional 7th supplier, not in the catalogue): 136 rows → 33 hotel names → 30 hotels. 28 matched automatically, 4 new to TBO, 1 to a person, 3 listed twice under two names. Rooms: 87 names → 67 mapped, 12 to a person, 8 new.
 - Against Weaver's answer key: hotels 28/28 automatic matches right, 4/4 new-hotel calls right; rooms 67/67 automatic mappings right. We wrote the generator, the matcher and this sheet, so treat these as an upper bound.
 
+## Mapping v2: room model, Rate DNA, tour model (all LightGBM or rules; 0 LLM tokens)
+
+**Rooms.** 37,453 room pairs inside predicted hotels (5,355 truly the same room); 32,169 blocked by never-merge rules (different stated tier, bed or view; one supplier lists both). Model scores are out-of-fold, grouped by hotel.
+
+| Room mapping | Precision | Recall | False merges | Missed |
+|---|---|---|---|---|
+| Parser alone | 1.000 | 0.991 | 0 | 50 |
+| Model alone (p ≥ 0.9) | 1.000 | 0.968 | 2 | 169 |
+| **Parser + model (served)** | 1.000 | 0.991 | 0 | 50 |
+
+- Names the parser can't read (only the hotel's name, e.g. "RBR Room"): 14. Auto-attached by the model: 0; sent to a person with the model's pick: 13, and that pick is right for **13 of 13**.
+- Top signals: name_fuzz 82%, bed_rel 10%, tier_rel 6%, char_sim 1%. Scoring cost: 0.71 µs per pair on a laptop CPU.
+- Missed pairs left are rooms in hotels the hotel matcher split, plus unread names waiting for a person.
+
+**Rate DNA.** 7,763 offers (12 distinct rate texts) read from text alone: board 100.0%, refundable or not 100.0%, cancellation window 100.0% correct vs the feed's structured fields. Window stated in the text for 876 refundable offers; taken from the supplier contract for 2,636 ("Free Cancellation" with no window). The app prices offers on these read terms.
+
+**Tours.** 503 listing pairs compared (same attraction only, vs 14,028 without blocking); 132 truly the same product.
+
+| Tour grouping | Precision | Recall | False merges | Missed |
+|---|---|---|---|---|
+| Tour DNA v2 rules | 1.000 | 0.992 | 0 | 1 |
+| Model alone (p ≥ 0.9) | 1.000 | 0.932 | 0 | 9 |
+| **Rules + model (served)** | 1.000 | 0.992 | 0 | 1 |
+
+- New DNA fields: group (private / small group / shared), guide language, more time slots; "private car" now reads as a private hotel transfer.
+- Listings the rules kept apart: 1; auto-joined 0, sent to a person with the model's pick 1 (pick right: 1).
+- Top signals: level_price_gap 48%, title_fuzz 31%, pickup_rel 15%, meals_rel 2%.
+- Speed: catalogue copied into 10,080 listings across cities: rules 52.8 ms and model 98.6 ms per 1,000 listings (30,180 pairs scored instead of 50,798,160).
+
+Labels for training and scoring are the generator's answers; the same caveat as above applies (we wrote both sides).
+
 ## Things to do: learned sightseeing ranking (discover/, synthetic browsing sessions)
 
-16,000 agent sessions over 120 days (78% booked a tour); 69 products (Variant DNA groups, so a product's bookings add up across suppliers). Time split: train on bookings in days -60..-25 with features from days -120..-60; test on bookings in the last 25 days with features from days -85..-25.
+16,000 agent sessions over 120 days (78% booked a tour); 68 products (Variant DNA groups, so a product's bookings add up across suppliers). Time split: train on bookings in days -60..-25 with features from days -120..-60; test on bookings in the last 25 days with features from days -85..-25.
 3,501 training sessions, 2,709 test sessions; every product in the city is a candidate in each.
 
 | Ordering | NDCG@10 | Booked product in top 10 | in top 3 | MRR | Median rank |
 |---|---|---|---|---|---|
-| **Canon (LightGBM LambdaRank)** | 0.363 | 62.6% | 37.8% | 0.300 | 6 |
+| **Canon (LightGBM LambdaRank)** | 0.362 | 62.3% | 37.2% | 0.300 | 6 |
 | Most booked (last 60 days) | 0.314 | 55.9% | 31.3% | 0.259 | 8 |
 | Cheapest first | 0.128 | 28.2% | 6.5% | 0.115 | 18 |
-| Best rated | 0.057 | 11.9% | 6.1% | 0.066 | 26 |
+| Best rated | 0.057 | 11.9% | 6.1% | 0.067 | 25 |
 
-NDCG@10 by client type: family 0.395 vs cheapest first 0.153; couple 0.339 vs cheapest first 0.049; friends 0.399 vs cheapest first 0.143; solo 0.243 vs cheapest first 0.206.
+NDCG@10 by client type: family 0.393 vs cheapest first 0.153; couple 0.339 vs cheapest first 0.049; friends 0.399 vs cheapest first 0.143; solo 0.237 vs cheapest first 0.206.
 
-Top features by gain: demand 40%, party_lift 22%, log_km 12%, market_demand 8%, attraction_demand 6%, party 2%.
+Top features by gain: demand 40%, party_lift 22%, log_km 11%, market_demand 9%, attraction_demand 5%, party 2%.
 
 - The sessions come from our own behaviour model (data/discovery_log.py; the ranker never reads its parameters), so this shows the method recovers what drives bookings from noisy, time-ordered logs. It does not show what real agents prefer.
 - The served page also caps each attraction at 2 products in the top 10; the numbers above are for the raw model order.

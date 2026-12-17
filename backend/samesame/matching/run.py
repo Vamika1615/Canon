@@ -3,8 +3,11 @@ zone), rooms (parser) and sightseeing (Variant DNA). Writes the outputs store.py
 
   hotel_pairs.parquet     every candidate pair: p(SAME), decision, reason, features
   hotel_clusters.parquet  listing_id -> cluster_id
-  room_map.parquet        supplier_room_id -> canonical room (+ confidence)
-  activity_map.parquet    listing_id -> attraction, variant group, extracted DNA
+  room_map.parquet        supplier_room_id -> canonical room (+ confidence): parser, then the room model (room_model.py)
+  room_matcher.txt        the room model (LightGBM); rooms.json its evaluation
+  rate_map.parquet        offer_id -> Rate DNA read from the rate text (board, cancellation window, pay terms)
+  activity_map.parquet    listing_id -> attraction, variant group, extracted DNA (rules, then the tour model)
+  tour_matcher.txt        the tour model (LightGBM); tours.json its evaluation and speed benchmark
   matcher.json            thresholds, training sizes, feature importance, timings
 """
 import json
@@ -16,9 +19,11 @@ import polars as pl
 from samesame import config
 from samesame.matching import cluster as clu
 from samesame.matching import hotels as hm
+from samesame.matching import rate_dna
+from samesame.matching import room_model
 from samesame.matching import rooms as rm
 from samesame.matching import train
-from samesame.variants import dna
+from samesame.variants import dna, tour_model
 
 
 def _rows(name):
@@ -55,7 +60,17 @@ def main():
     names: dict = {}
     for l in listings:
         names.setdefault(cluster_of[l["listing_id"]], []).append(l["name"])
-    pl.DataFrame(rm.map_rooms(by_cluster, names), infer_schema_length=None).write_parquet(config.BUILD / "room_map.parquet")
+    offers = _rows("offers")
+    rates = rate_dna.apply(offers)                         # Rate DNA: terms read from the rate text, not the feed's fields
+    pl.DataFrame(rates, infer_schema_length=None).write_parquet(config.BUILD / "rate_map.parquet")
+    rate_of = {r["offer_id"]: r for r in rates}
+    priced = [{**o, "board": rate_of[o["offer_id"]]["board"]} for o in offers]
+    truth_room, truth_hotel = train.room_labels()                                           # training labels only
+    room_rows, room_info, room_booster = room_model.run(by_cluster, names, priced, rm.map_rooms(by_cluster, names), truth_room, truth_hotel)
+    room_info["rate_dna"] = rate_dna.accuracy(offers, rates)
+    pl.DataFrame(room_rows, infer_schema_length=None).write_parquet(config.BUILD / "room_map.parquet")
+    room_booster.save_model(str(config.BUILD / "room_matcher.txt"))
+    (config.BUILD / "rooms.json").write_text(json.dumps(room_info, indent=2), encoding="utf-8")
 
     # sightseeing Variant DNA
     atts = _rows("attractions")
@@ -70,6 +85,11 @@ def main():
             for m in ms:
                 amap.append({"listing_id": m["listing_id"], "attraction_id": aid, "group_id": f"{aid}-g{gi + 1}", "dna": json.dumps(m["dna"]),
                              "ambiguous": m["listing_id"] in ambiguous})
+    truth_variant = train.tour_labels()                                                     # training labels only
+    amap, tour_info, tour_booster = tour_model.run(acts, atts, amap, truth_variant)
+    tour_info["benchmark"] = tour_model.benchmark(_rows("activity_listings"), atts, tour_booster)
+    tour_booster.save_model(str(config.BUILD / "tour_matcher.txt"))
+    (config.BUILD / "tours.json").write_text(json.dumps(tour_info, indent=2), encoding="utf-8")
     pl.DataFrame(amap, infer_schema_length=None).write_parquet(config.BUILD / "activity_map.parquet")
 
     counts = {d: sum(1 for _, x, _ in decisions if x == d) for d in ("auto", "gray", "blocked", "different", "human_same", "human_different")}
