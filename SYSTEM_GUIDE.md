@@ -125,6 +125,14 @@ The top bar has three sections. Press `.` to show the presenter step indicator, 
 - **The comparison:** "As suppliers list them" against **Grouped by product**. The glowing attributes are what really differs.
 - **Filters:** they understand the listings. For example, 9 include hotel pickup, while a keyword search finds 4.
 
+**Things to do `/things-to-do`: every tour in the city, ranked for one client.**
+- **The client:** family, couple, friends or solo; the zone they stay in; the agent's market.
+- **The ranking:** a LightGBM LambdaRank model (`backend/samesame/discover/`) trained on 16,000 synthetic agent sessions. It learns from bookings of each product (summed across suppliers through Variant DNA), how well it fits the client type, distance, rating, price, duration and supplier reliability. No LLM.
+- **Three orderings:** Canon ranking, Cheapest first and Most booked. Each card shows how far the model moved it from cheapest-first.
+- **Why:** chips and a hover panel come from LightGBM's own per-feature contributions.
+- **Variety:** at most 2 products per attraction in the top 10.
+- **Does it work:** on later sessions the model never saw, the booked tour was in Canon's top 10 63% of the time, vs 28% for cheapest first and 56% for most booked (NDCG@10 0.36 vs 0.13 and 0.31). The sessions are synthetic, so this shows the method, not real tastes.
+
 **Uncertain matches `/catalogue/review`.**
 
 | Tab | What waits there |

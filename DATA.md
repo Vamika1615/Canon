@@ -41,6 +41,9 @@ Names with different numbers ("Silver Sands 1" / "2") are never duplicates.
 Four more are a short list in `city.py`, checked by hand. Each pair was mapped too far apart for the rules, and was found because the matcher kept merging them: "Address Dubai Mall" / "The Address - Dubai Mall" (721 m), Sofitel The Palm, ibis One Central / World Trade Centre, and "ibis hotel al Rigga" / "IBIS Hotel Dubai Al Rigga" (604 m).
 
 ## Synthetic (generator inputs in `backend/samesame/data/`, city values in `city.py`)
+- **Things-to-do browsing sessions (`discovery_log.py`):** 16,000 sessions over 120 days. Each is an agent (by market) planning one client's day out (family, couple, friends or solo, staying in one of the six zones) who books one tour or none (78% book).
+  - The choice comes from a hidden utility: how much of a must-see the attraction is (hand-set, e.g. Burj Khalifa 1.0, Hot Air Balloon 0.3), which attractions each client type leans to, price, day length, pickup, rating and travel time, plus noise.
+  - The ranker (`discover/`) never reads these parameters; it only sees the sessions and the catalogue. Its numbers show the method recovers what drives bookings, not what real agents prefer.
 - **Base attributes:**
   - stars where OSM and brand are silent (121; a brand map covers 95)
   - phone (169, as +971 4 …)

@@ -8,6 +8,7 @@ import HomePage from "@/pages/HomePage";
 import HotelsPage from "@/pages/HotelsPage";
 import HotelDetailPage from "@/pages/HotelDetailPage";
 import SightseeingPage from "@/pages/SightseeingPage";
+import ThingsToDoPage from "@/pages/ThingsToDoPage";
 import { ApprovalsPage } from "@/pages/OpsPage";
 import SimulatorPage from "@/pages/SimulatorPage";
 import SuppliersPage from "@/pages/SuppliersPage";
@@ -25,6 +26,7 @@ export const SECTIONS = [
     { to: "/import", label: "Import sheets" },
     { to: "/hotels", label: "Hotels" },
     { to: "/sightseeing", label: "Tours" },
+    { to: "/things-to-do", label: "Things to do" },
     { to: "/catalogue/review", label: "Uncertain matches" },
   ] },
   { key: "insights", label: "Insights", home: "/suppliers", tabs: [
@@ -40,7 +42,7 @@ export const SECTIONS = [
 
 function sectionOf(path: string) {
   if (path.startsWith("/remix") || path.startsWith("/bundles")) return "bundles";
-  if (["/import", "/catalogue", "/hotels", "/sightseeing", "/sheets", "/label"].some((p) => path.startsWith(p))) return "catalogue";
+  if (["/import", "/catalogue", "/hotels", "/sightseeing", "/things-to-do", "/sheets", "/label"].some((p) => path.startsWith(p))) return "catalogue";
   if (path.startsWith("/suppliers") || path.startsWith("/simulator")) return "insights";
   return null;
 }
@@ -158,6 +160,7 @@ export default function App() {
           <Route path="/hotels" element={<HotelsPage />} />
           <Route path="/hotels/:id" element={<HotelDetailPage />} />
           <Route path="/sightseeing" element={<SightseeingPage />} />
+          <Route path="/things-to-do" element={<ThingsToDoPage />} />
           <Route path="/remix" element={<RemixStudioPage />} />
           <Route path="/remix/gaps" element={<GapsPage />} />
           <Route path="/bundles/approvals" element={<ApprovalsPage />} />

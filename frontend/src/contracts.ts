@@ -90,6 +90,25 @@ export interface ActivityVariant {
 export interface ActivityGroup { group_id: string; base_product: string; variants: ActivityVariant[]; description?: WikiText | null }
 export interface ActivitySearch { query: string; raw_count: number; today: ActivityListing[]; groups: ActivityGroup[]; filters: DnaFilter[] }
 
+// Things to do: the learned sightseeing ranking (backend/samesame/discover/)
+export type Party = "family" | "couple" | "friends" | "solo";
+export type DiscoverSort = "canon" | "cheapest_first" | "most_booked";
+export interface DiscoverReason { key: string; label: string; contribution: number }
+export interface DiscoverItem {
+  rank: number; product_id: string; attraction_id: string; attraction: string; name: string; category: string; price_pp: number;
+  rating: number; reviews: number; hours?: number | null; bookings_60d: number; suppliers: string[]; listings: number; distance_km: number;
+  pickup: boolean; score: number; price_rank: number; moved: number; why: WhyChip[]; reasons: DiscoverReason[]; image?: ImageRef | null;
+}
+export interface DiscoverMethod { method: string; label: string; ndcg_at_10: number; hit_at_10: number; hit_at_3: number; mrr: number; median_rank: number }
+export interface DiscoverModel {
+  methods: DiscoverMethod[]; by_party: Record<string, Record<string, number>>; importance: { feature: string; gain: number }[];
+  train_sessions: number; test_sessions: number; products: number; note: string;
+}
+export interface DiscoverResult {
+  market: string; party: Party; zone: string; sort: DiscoverSort; items: DiscoverItem[]; parties: Party[];
+  zones: { id: string; name: string }[]; markets: string[]; diversity_note: string; model: DiscoverModel;
+}
+
 export interface ReviewSide { id: string; supplier: string; title: string; fields: Record<string, string>; image?: ImageRef | null }
 export interface ReviewItem {
   pair_id: string; entity_type: EntityType; left: ReviewSide; right: ReviewSide;

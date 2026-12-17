@@ -11,3 +11,4 @@ data/models/
 *.log
 *.tsbuildinfo
 data/imports/
+data/imports_backup_*/

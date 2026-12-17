@@ -105,8 +105,10 @@ def compute() -> dict:
                               "from_validation": {"auto_merge": m["auto_merge_from_validation"], "gray_low": m["gray_low_from_validation"]}},
                "validation": {"precision_at_auto": m["val_precision_at_auto"], "recall_at_auto": m["val_recall_at_auto"],
                               "n_val": m["n_val"], "scoring": m.get("scoring", "")}}
+    disc = config.BUILD / "discover.json"
+    r_discover = json.loads(disc.read_text(encoding="utf-8")) if disc.exists() else None
     return {"generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "hotels": hotels, "hard_negatives": hard, "rooms": rooms,
-            "activities": acts, "routing": routing, "blind": blind_metrics(cl, rm, am), "promise": promise_metrics(), "remix": remix_metrics(), "naming": naming_metrics(hold), "matcher": {k: m[k] for k in (
+            "activities": acts, "routing": routing, "blind": blind_metrics(cl, rm, am), "promise": promise_metrics(), "remix": remix_metrics(), "naming": naming_metrics(hold), "discover": r_discover, "matcher": {k: m[k] for k in (
                 "n_train", "train_pos", "excluded_holdout", "embeddings", "importance", "seconds")}}
 
 
@@ -398,6 +400,7 @@ def render(r: dict) -> str:
         "",
         *_render_remix(r["remix"]),
         *_render_naming(r["naming"]),
+        *_render_discover(r.get("discover")),
         "",
         "## Caveats (read before quoting any number above)",
         "",
@@ -421,6 +424,28 @@ def main():
     b = r["blind"]["by_type"]
     print("eval:", json.dumps({k: (v["vs_generator"]["precision"], v["vs_generator"]["recall"]) for k, v in b.items()}),
           "hotels all", (r["hotels"]["all"]["precision"], r["hotels"]["all"]["recall"]))
+
+
+def _render_discover(d: dict | None) -> list[str]:
+    if not d:
+        return []
+    names = {"canon": "**Canon (LightGBM LambdaRank)**", "cheapest_first": "Cheapest first", "most_booked": "Most booked (last 60 days)",
+             "best_rated": "Best rated"}
+    out = ["", "## Things to do: learned sightseeing ranking (discover/, synthetic browsing sessions)", "",
+           f"{d['sessions_total']:,} agent sessions over 120 days ({d['booked_share']:.0%} booked a tour); {d['products']} products "
+           "(Variant DNA groups, so a product's bookings add up across suppliers). Time split: train on bookings in days -60..-25 with "
+           "features from days -120..-60; test on bookings in the last 25 days with features from days -85..-25.",
+           f"{d['train_sessions']:,} training sessions, {d['test_sessions']:,} test sessions; every product in the city is a candidate in each.", "",
+           "| Ordering | NDCG@10 | Booked product in top 10 | in top 3 | MRR | Median rank |", "|---|---|---|---|---|---|"]
+    for k, v in sorted(d["overall"].items(), key=lambda kv: -kv[1]["ndcg_at_10"]):
+        out.append(f"| {names.get(k, k)} | {v['ndcg_at_10']:.3f} | {v['hit_at_10']:.1%} | {v['hit_at_3']:.1%} | {v['mrr']:.3f} | {v['median_rank']:g} |")
+    out += ["", "NDCG@10 by client type: " + "; ".join(
+        f"{p} {v.get('canon', 0):.3f} vs cheapest first {v.get('cheapest_first', 0):.3f}" for p, v in d["by_party"].items()) + ".",
+        "", "Top features by gain: " + ", ".join(f"{x['feature']} {x['gain']:.0%}" for x in d["importance"][:6]) + ".", "",
+        "- The sessions come from our own behaviour model (data/discovery_log.py; the ranker never reads its parameters), so this shows the "
+        "method recovers what drives bookings from noisy, time-ordered logs. It does not show what real agents prefer.",
+        "- The served page also caps each attraction at 2 products in the top 10; the numbers above are for the raw model order."]
+    return out
 
 
 def _render_remix(x: dict) -> list[str]:

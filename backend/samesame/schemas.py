@@ -394,6 +394,70 @@ class ActivitySearch(BaseModel):
     filters: list[DnaFilter]
 
 
+class DiscoverReason(BaseModel):
+    """One feature's push on a product's learned score (LightGBM per-feature contributions, grouped into readable reasons)."""
+    key: str                            # "demand", "party", "distance", ...
+    label: str                          # "Booked 412× in the last 60 days"
+    contribution: float                 # + raises the product, - lowers it
+
+
+class DiscoverItem(BaseModel):
+    rank: int
+    product_id: str                     # a Variant DNA group: the same tour merged across suppliers
+    attraction_id: str
+    attraction: str
+    name: str
+    category: str
+    price_pp: float                     # cheapest supplier, per person
+    rating: float
+    reviews: int
+    hours: Optional[float] = None
+    bookings_60d: int
+    suppliers: list[str]
+    listings: int
+    distance_km: float
+    pickup: bool
+    score: float
+    price_rank: int                     # where cheapest-first would put it
+    moved: int                          # price_rank - rank: how far the model moved it
+    why: list[WhyChip]
+    reasons: list[DiscoverReason]
+    image: Optional[ImageRef] = None
+
+
+class DiscoverMethod(BaseModel):
+    method: str                         # canon | cheapest_first | most_booked | best_rated
+    label: str
+    ndcg_at_10: float
+    hit_at_10: float
+    hit_at_3: float
+    mrr: float
+    median_rank: float
+
+
+class DiscoverModel(BaseModel):
+    methods: list[DiscoverMethod]
+    by_party: dict[str, dict[str, float]]   # party -> method -> NDCG@10
+    importance: list[dict]
+    train_sessions: int
+    test_sessions: int
+    products: int
+    note: str
+
+
+class DiscoverResult(BaseModel):
+    market: str
+    party: str
+    zone: str
+    sort: Literal["canon", "cheapest_first", "most_booked"]
+    items: list[DiscoverItem]
+    parties: list[str]
+    zones: list[dict]
+    markets: list[str]
+    diversity_note: str
+    model: DiscoverModel
+
+
 class SimParams(BaseModel):
     sessions: int = 50000
     price_sensitivity: float = 0.6      # 0..1: how strongly agents chase the lowest sticker

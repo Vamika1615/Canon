@@ -12,6 +12,7 @@ from samesame import city, config, images, placeholders, review, service, store
 from samesame.catalogue import export as cat_export
 from samesame.catalogue import imports as cat_imports
 from samesame.catalogue import view as catalogue
+from samesame.discover import service as discover
 from samesame.ingest import sheet as sheets
 from samesame.labelling.api import router as labelling_router
 from samesame.remix import approvals as remix_approvals
@@ -20,7 +21,7 @@ from samesame.remix import business as remix_business
 from samesame.remix import gaps as remix_gaps
 from samesame.remix import trip as remix_trip
 from samesame.remix import service as remix
-from samesame.schemas import (ActivitySearch, BookResponse, BookStats, HotelDetail, HotelSearch, Meta, SheetHotel, Mode, ReviewAck, ReviewItem,
+from samesame.schemas import (ActivitySearch, DiscoverResult, BookResponse, BookStats, HotelDetail, HotelSearch, Meta, SheetHotel, Mode, ReviewAck, ReviewItem,
                               ReviewLabel, SimParams, SimResult, SupplierRow)
 
 app = FastAPI(title="Remix", version="0.1.0")
@@ -393,6 +394,15 @@ def book_stats(offer_ids: str = "", runs: int = 1000):
 @app.get("/api/activities/search", response_model=ActivitySearch)
 def activities(q: str = city.DEMO_QUERIES[0][0]):
     return service.activity_search(q)
+
+
+@app.get("/api/discover", response_model=DiscoverResult)
+def things_to_do(market: str = "IN", party: str = "family", zone: str = city.DEMO_ZONE, sort: str = "canon"):
+    """Every sightseeing product in the city, ranked for one client by the learned model (discover/)."""
+    try:
+        return discover.things_to_do(market, party, zone, sort)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.get("/api/review/queue", response_model=list[ReviewItem])
