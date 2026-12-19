@@ -159,7 +159,7 @@ Suppliers write one hotel as "Hilton Garden Inn Dubai Deira" and "HGI Dubai Deir
 | **Parser + model (served)** | 1.000 | 0.991 | 0 | 50 |
 
 - Names the parser can't read (only the hotel's name, e.g. "RBR Room"): 14. Auto-attached by the model: 0; sent to a person with the model's pick: 13, and that pick is right for **13 of 13**.
-- Top signals: name_fuzz 82%, bed_rel 10%, tier_rel 6%, char_sim 1%. Scoring cost: 0.71 µs per pair on a laptop CPU.
+- Top signals: name_fuzz 82%, bed_rel 10%, tier_rel 6%, char_sim 1%. Scoring cost: 0.69 µs per pair on a laptop CPU.
 - Missed pairs left are rooms in hotels the hotel matcher split, plus unread names waiting for a person.
 
 **Rate DNA.** 7,763 offers (12 distinct rate texts) read from text alone: board 100.0%, refundable or not 100.0%, cancellation window 100.0% correct vs the feed's structured fields. Window stated in the text for 876 refundable offers; taken from the supplier contract for 2,636 ("Free Cancellation" with no window). The app prices offers on these read terms.
@@ -175,7 +175,7 @@ Suppliers write one hotel as "Hilton Garden Inn Dubai Deira" and "HGI Dubai Deir
 - New DNA fields: group (private / small group / shared), guide language, more time slots; "private car" now reads as a private hotel transfer.
 - Listings the rules kept apart: 1; auto-joined 0, sent to a person with the model's pick 1 (pick right: 1).
 - Top signals: level_price_gap 48%, title_fuzz 31%, pickup_rel 15%, meals_rel 2%.
-- Speed: catalogue copied into 10,080 listings across cities: rules 52.8 ms and model 98.6 ms per 1,000 listings (30,180 pairs scored instead of 50,798,160).
+- Speed: catalogue copied into 10,080 listings across cities: rules 56.2 ms and model 106.3 ms per 1,000 listings (30,180 pairs scored instead of 50,798,160).
 
 Labels for training and scoring are the generator's answers; the same caveat as above applies (we wrote both sides).
 

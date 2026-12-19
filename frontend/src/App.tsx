@@ -1,4 +1,5 @@
-import { Info } from "lucide-react";
+import { ChevronDown, Info } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useApi } from "@/lib/api";
 import { Presenter } from "@/lib/presenter";
@@ -18,34 +19,26 @@ import GapsPage from "@/pages/GapsPage";
 import ImportPage from "@/pages/ImportPage";
 import CatalogueHotelPage from "@/pages/CatalogueHotelPage";
 import ReviewPage from "@/pages/ReviewPage";
+import ResultsPage from "@/pages/ResultsPage";
 import { Empty } from "@/components/States";
 
-/** Three sections. The catalogue is the product; Bundles is what a clean catalogue makes possible. */
-export const SECTIONS = [
-  { key: "catalogue", label: "Catalogue", home: "/import", tabs: [
-    { to: "/import", label: "Import sheets" },
-    { to: "/hotels", label: "Hotels" },
-    { to: "/sightseeing", label: "Tours" },
-    { to: "/things-to-do", label: "Things to do" },
-    { to: "/catalogue/review", label: "Uncertain matches" },
-  ] },
-  { key: "insights", label: "Insights", home: "/suppliers", tabs: [
-    { to: "/suppliers", label: "Supplier reliability" },
-    { to: "/simulator", label: "Business case" },
-  ] },
-  { key: "bundles", label: "Bundles", home: "/remix", tabs: [
-    { to: "/remix", label: "Rebuild packages", end: true },
-    { to: "/remix/gaps", label: "New products" },
-    { to: "/bundles/approvals", label: "Approvals" },
-  ] },
+/** Five places, one bar. Everything else sits under "More" so the demo path stays clean. */
+export const NAV = [
+  { to: "/import", label: "Import" },
+  { to: "/hotels", label: "Hotels", also: ["/catalogue/hotels"] },
+  { to: "/things-to-do", label: "Tours", also: [] },
+  { to: "/catalogue/review", label: "Review" },
+  { to: "/results", label: "Results" },
 ] as const;
 
-function sectionOf(path: string) {
-  if (path.startsWith("/remix") || path.startsWith("/bundles")) return "bundles";
-  if (["/import", "/catalogue", "/hotels", "/sightseeing", "/things-to-do", "/sheets", "/label"].some((p) => path.startsWith(p))) return "catalogue";
-  if (path.startsWith("/suppliers") || path.startsWith("/simulator")) return "insights";
-  return null;
-}
+export const MORE = [
+  { to: "/sightseeing", label: "Tour listings by supplier" },
+  { to: "/suppliers", label: "Supplier reliability" },
+  { to: "/remix", label: "Bundles" },
+  { to: "/remix/gaps", label: "New products" },
+  { to: "/bundles/approvals", label: "Bundle approvals" },
+  { to: "/simulator", label: "Business case" },
+] as const;
 
 /** Old addresses keep working. */
 function OpsRedirect() {
@@ -98,57 +91,53 @@ function DataBadge() {
   );
 }
 
-function SubNav({ section }: { section: string }) {
+function MoreMenu() {
+  const [open, setOpen] = useState(false);
   const loc = useLocation();
-  const s = SECTIONS.find((x) => x.key === section);
-  if (!s) return null;
-  const here = loc.pathname + loc.search;
-  const isActive = (to: string, end?: boolean) => {
-    const [p, q] = to.split("?");
-    if (q) return loc.pathname === p && (here.includes(q) || (q === "tab=remix" && !loc.search.includes("tab=")));
-    if (p === "/hotels" && loc.pathname.startsWith("/catalogue/hotels")) return true;
-    return end ? loc.pathname === p : loc.pathname === p || loc.pathname.startsWith(p + "/");
-  };
+  useEffect(() => setOpen(false), [loc.pathname]);
+  const here = MORE.some((m) => loc.pathname === m.to || loc.pathname.startsWith(m.to + "/"));
   return (
-    <div className="border-b border-paper-line bg-paper">
-      <div className="mx-auto flex max-w-[1400px] gap-6 px-8">
-        {s.tabs.map((t) => (
-          <Link key={t.to} to={t.to} className={cn("relative py-3 text-sm font-medium transition-colors",
-            isActive(t.to, "end" in t ? t.end : false) ? "text-accent-700" : "text-ink-mute hover:text-ink")}>
-            {t.label}
-            {isActive(t.to, "end" in t ? t.end : false) && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-accent-700" />}
-          </Link>
-        ))}
-      </div>
+    <div className="relative flex items-center" onMouseLeave={() => setOpen(false)}>
+      <button onClick={() => setOpen(true)} onMouseEnter={() => setOpen(true)} aria-expanded={open}
+        className={cn("flex items-center gap-1 px-3 py-2 text-[15px] font-medium transition-colors", here ? "text-ink" : "text-ink-mute hover:text-ink")}>
+        More<ChevronDown className="h-4 w-4" />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-50 w-60 rounded-2xl border border-paper-line bg-paper p-1.5 shadow-lift">
+          {MORE.map((m) => (
+            <Link key={m.to} to={m.to} className="block rounded-xl px-3 py-2 text-sm text-ink-soft hover:bg-sand-100 hover:text-ink">{m.label}</Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 export default function App() {
   const loc = useLocation();
-  const section = sectionOf(loc.pathname);
   return (
     <div className="flex h-full flex-col">
-      <header className="sticky top-0 z-40 bg-paper/90 backdrop-blur-md">
-        <div className="border-b border-paper-line">
-          <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-10 px-8">
-            <NavLink to="/" className="flex items-center gap-2" title="Canon: one clean catalogue from every supplier sheet">
-              <CanonMark className="h-6 w-6" />
-              <span className="font-display text-[22px] font-semibold leading-none tracking-tight text-accent-700">Canon</span>
-            </NavLink>
-            <nav className="flex h-full items-stretch gap-1">
-              {SECTIONS.map((s) => (
-                <Link key={s.key} to={s.home} className={cn("relative flex items-center px-3 text-[15px] font-medium transition-colors",
-                  section === s.key ? "text-ink" : "text-ink-mute hover:text-ink")}>
-                  {s.label}
-                  {section === s.key && <span className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-sun-500" />}
+      <header className="sticky top-0 z-40 border-b border-paper-line bg-paper/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-8 px-8">
+          <NavLink to="/" className="flex items-center gap-2" title="Canon: one clean catalogue from every supplier sheet">
+            <CanonMark className="h-6 w-6" />
+            <span className="font-display text-[22px] font-semibold leading-none tracking-tight text-accent-700">Canon</span>
+          </NavLink>
+          <nav className="flex h-full items-stretch gap-1">
+            {NAV.map((n) => {
+              const on = loc.pathname === n.to || loc.pathname.startsWith(n.to + "/") || ("also" in n && n.also.some((p: string) => loc.pathname.startsWith(p)));
+              return (
+                <Link key={n.to} to={n.to} className={cn("relative flex items-center px-3 text-[15px] font-medium transition-colors",
+                  on ? "text-ink" : "text-ink-mute hover:text-ink")}>
+                  {n.label}
+                  {on && <span className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-sun-500" />}
                 </Link>
-              ))}
-            </nav>
-            <DataBadge />
-          </div>
+              );
+            })}
+            <MoreMenu />
+          </nav>
+          <DataBadge />
         </div>
-        {section && <SubNav section={section} />}
       </header>
       <main className="flex-1">
         <Routes>
@@ -166,13 +155,14 @@ export default function App() {
           <Route path="/bundles/approvals" element={<ApprovalsPage />} />
           <Route path="/suppliers" element={<SuppliersPage />} />
           <Route path="/simulator" element={<SimulatorPage />} />
+          <Route path="/results" element={<ResultsPage />} />
           <Route path="/label" element={<LabelPage />} />
           <Route path="/sheets" element={<Navigate to="/import" replace />} />
           <Route path="/ops" element={<OpsRedirect />} />
           <Route path="*" element={<Empty title="Page not found" />} />
         </Routes>
         <footer className="mx-auto max-w-[1400px] px-8 pb-8 pt-10 text-xs text-ink-mute">
-          Canon · built for TBO · Track 2. Catalogue suppliers are fictional and their data synthetic; sheets you import stay on this machine. Photos: Wikimedia Commons (credited on hover). Map data © OpenStreetMap contributors, ODbL.
+          Canon · TBO Track 2 · suppliers and their data are synthetic · photos Wikimedia Commons · map © OpenStreetMap contributors
         </footer>
       </main>
       <Presenter />

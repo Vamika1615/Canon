@@ -33,10 +33,10 @@ export function ScoreBreakdown({ score }: { score: ScoreTerm[] }) {
   );
 }
 
-export function WhyChips({ why, score, className }: { why: WhyChip[]; score: ScoreTerm[]; className?: string }) {
+export function WhyChips({ why, score, className, max = 2 }: { why: WhyChip[]; score: ScoreTerm[]; className?: string; max?: number }) {
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      {why.map((w) => (
+      {why.slice(0, max).map((w) => (
         <span key={w.label} className={cn("rounded-full border px-2.5 py-0.5 text-[13px] font-medium", KIND[w.kind])}>{w.label}</span>
       ))}
       {score.length > 0 && (
