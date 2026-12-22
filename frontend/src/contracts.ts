@@ -8,6 +8,7 @@ export interface Meta {
   mode: Mode; city: string; currency: string; build: Record<string, unknown>;
   demo: { book_offers?: string[]; book_seed?: number; book_seed_note?: string; remix_variant?: string; remix_seed?: number; remix_seed_note?: string; trip_seed?: number; golden_hotel?: string };
   sources: Record<string, string>;
+  cities?: { id: string; name: string; country: string; airport: string; area: string; demo_zone: string; zones: { id: string; name: string }[] }[];
 }
 export interface BookStats {
   runs: number;
@@ -49,7 +50,7 @@ export interface SheetOnlyHotel { id: string; name: string; star: number | null;
 
 export interface Source { supplier: string; value: string; trust: number }
 export interface SourcedFact { key: string; label: string; value: string; sources: Source[] }
-export interface CanonicalRoom { room_id: string; name: string; attrs: Record<string, string>; members: { supplier: string; raw_name: string; confidence: number | null; note?: string | null }[] }
+export interface CanonicalRoom { room_id: string; name: string; attrs: Record<string, string>; offer_count?: number; price_from?: number | null; members: { supplier: string; raw_name: string; confidence: number | null; note?: string | null }[] }
 export interface Promise_ {
   supplier_id: string; supplier: string; lead_bucket: string; honour_rate: number;
   ci_low: number; ci_high: number; n: number; p_price_change: number; p_sold_out: number; p_error: number; exp_increase_pct: number;
@@ -68,7 +69,7 @@ export interface Enrichment {
 }
 export interface HotelDetail {
   cluster_id: string; name: string; facts: SourcedFact[]; hero: ImageRef | null; images: ImageRef[];
-  rooms: CanonicalRoom[]; offers: Offer[]; params: SearchParams; enrichment: Enrichment; lookalike?: Lookalike | null;
+  rooms: CanonicalRoom[]; offers: Offer[]; all_offers?: Offer[]; params: SearchParams; enrichment: Enrichment; lookalike?: Lookalike | null;
   reference?: Reference | null;
 }
 
@@ -113,6 +114,7 @@ export interface ReviewSide { id: string; supplier: string; title: string; field
 export interface ReviewItem {
   pair_id: string; entity_type: EntityType; left: ReviewSide; right: ReviewSide;
   model_p: number; model_relation: Relation; routed_by: "gray_zone" | "llm_unsure" | "constraint_block"; reasons: string[];
+  evidence?: { for?: string[]; against?: string[]; missing?: string[] };
 }
 export interface ReviewAck { ok: boolean; audit_id: string; streak: number; model_was_right: boolean; truth: Relation }
 
@@ -145,6 +147,12 @@ export interface RemixResult {
   packaged?: RemixPackaged | null; sell?: number; agent_true_price?: TruePrice; agent_saving?: number; agent_saving_inr?: number;
   margin?: number; margin_inr?: number; gap?: number; settings: RemixSettings; alternatives?: number;
   demand?: number; diy?: { total: number; ticket: number; ticket_from: string; transfers: number; friction: number };
+  options?: RemixOption[]; recommendation?: { verdict: "remix" | "package" | "none"; text: string }; availability?: "quoted" | "live";
+}
+export interface RemixOption {
+  objective: "cheapest" | "reliable" | "margin"; label: string; wins: string[]; sell: number; agent_saving: number; agent_saving_inr: number;
+  margin: number; margin_inr: number; promise: number; slot: string; door_to_door_h: number; cancel: string; suppliers: string[];
+  parts: { leg: string; supplier_id: string; title: string; start: number; end: number }[];
 }
 export interface GapList { counts: Record<string, number>; demo: string | null; items: RemixResult[] }
 export interface ApprovalDecision { audit_id: string; variant_id: string; decision: "approve" | "reject"; approver: string; note: string; ts: string; undone?: boolean }
@@ -201,20 +209,22 @@ export interface ImportMeta {
   id: string; file: string; supplier: string; status: ImportStatus; uploaded_at: string; applied_at: string | null; removed_at: string | null;
   checked_at: string; sha256: string; bytes: number; layout: string; summary: SheetResult["summary"] & { rates: number };
 }
-export interface Condition { kind: "discount" | "markup" | "min_stay" | "booking_window" | "dynamic_dates" | "rate_basis" | "note"; text: string;
-  percent?: number; min_nights?: number; max_nights?: number | null; fee?: number | null; from?: string | null; to?: string | null; source_supplier?: string }
-export interface ImportRoom extends SheetRoom { code: string | null; rate_count: number; price_from: number | null; extras: Record<string, string>; decided?: boolean; audit_id?: string }
+export interface Condition { kind: "discount" | "markup" | "min_stay" | "booking_window" | "dynamic_dates" | "rate_basis" | "note"
+    | "tax" | "city_tax" | "extra_bed" | "children" | "validity"; text: string;
+  percent?: number; included?: boolean; per?: string | null; free_under?: number | null; age?: number | null; min_nights?: number; max_nights?: number | null; fee?: number | null; from?: string | null; to?: string | null; source_supplier?: string }
+export interface ImportRoom extends SheetRoom { code: string | null; rate_count: number; price_from: number | null; extras: Record<string, string>; decided?: boolean; audit_id?: string; learned?: boolean }
 export interface ImportHotel extends Omit<SheetHotel, "rooms" | "candidates"> {
   name_from_file: boolean; tabs: string[]; rooms: ImportRoom[]; conditions: Condition[]; rate_plans: string[]; seasons: number;
   candidates: (SheetCandidate & { kind: "inventory" | "imported" })[];
   final: null | { kind: "inventory" | "imported" | "new"; id: string | null; name: string };
-  by_person: boolean; audit_id: string | null;
+  by_person: boolean; audit_id: string | null; learned?: string | null;
 }
 export interface ImportView {
   meta: ImportMeta; file: string; layout: string; currency: string | null; warnings: string[];
   tabs: { tab: string; layout: string | null; hotels: number | null; rates: number | null }[];
-  summary: ImportMeta["summary"]; hotels: ImportHotel[]; thresholds: { auto_merge: number; review_floor: number };
+  summary: ImportMeta["summary"]; hotels: ImportHotel[]; cities?: { id: string; name: string; hotels: number }[]; thresholds: { auto_merge: number; review_floor: number };
   check: SheetResult["check"]; progress: { hotels_resolved: number; hotels: number; rooms_resolved: number; rooms: number; waiting: number };
+  sheet?: { columns: Record<string, string>; unused_columns: string[]; column_how?: Record<string, { header: string; how: "exact" | "learned" | "similar"; confidence: number }> };
 }
 export interface ImportSample { name: string; supplier: string; description: string; files: Record<string, string> }
 export interface CatalogueSummary {
@@ -230,15 +240,60 @@ export interface SheetRate {
   room: string; code: string | null; plan: string; season_from: string | null; season_to: string | null; season: string | null;
   days: string | null; occupancy: string | null; price: number; currency: string | null; room_id: string | null; room_name: string;
   room_status: string; source_supplier: string; source_file: string; import_id: string; meal?: string | null; cancel?: string | null;
+  status?: "current" | "superseded" | "expired"; superseded_by?: string; tax?: string | null;
 }
 export interface CatalogueHotel {
   id: string; kind: "inventory" | "imported"; name: string; star: number | null; address: string | null;
   suppliers?: string[]; sources: { import_id: string; supplier: string; file: string; as_written: string }[];
   rooms: { id: string; name: string; code: string | null; sources: string[]; extras?: Record<string, string>; from_sheet?: boolean }[];
   rates: SheetRate[]; conditions: Condition[]; plans: string[]; lat?: number | null; lng?: number | null;
+  rate_versions?: { current: number; superseded: number; expired: number };
 }
 export interface PendingItem {
   kind: "hotel" | "room"; import_id: string; supplier: string; file: string; import_status: ImportStatus; sheet_id: string; hotel_as_written: string;
   why: string; candidates?: (SheetCandidate & { kind: string })[]; rooms?: number; rates?: number; address?: string | null;
   room?: string; code?: string | null; options?: { room_id: string; name: string }[]; hotel?: string;
 }
+
+export interface DiscoverListing {
+  listing_id: string; supplier: string; title: string; description: string; price_pp: number;
+  rating: number | null; reviews: number | null; honour_rate: number | null; cheapest: boolean;
+}
+export interface DiscoverProduct {
+  product_id: string; attraction: string; name: string;
+  about: { text: string; source: string; license: string; title?: string } | null;
+  dna: { label: string; value: string }[]; hours: number | null; listings: DiscoverListing[];
+  price_from: number; price_to: number; other_variants: { product_id: string; name: string }[]; image?: ImageRef | null;
+  sheet_offers?: { supplier: string; file: string; title: string; price: number | null; currency: string | null; import_id: string }[];
+}
+
+/** Sightseeing-sheet imports (kept apart from hotel sheets). */
+export interface TourImportRow {
+  id: string; row: number; title: string; description: string | null; code: string | null; price: number | null; child_price: number | null;
+  currency: string | null; dna: Record<string, string>; attraction_id: string | null; attraction: string | null; attraction_how: string;
+  candidates: { variant_id: string; name: string }[]; status: "matched" | "review" | "new"; variant_id?: string | null; variant_name?: string | null;
+  why: string; decided?: boolean; audit_id?: string;
+}
+export interface TourImportView extends ImportMeta {
+  kind: "tours"; currency: string | null; tours: TourImportRow[]; counts: { matched: number; review: number; new: number };
+  sheet?: { columns: Record<string, string>; unused_columns: string[] }; notes: string[]; conditions: Condition[];
+}
+
+/** Full trip bundles (/api/trips/plan): hotel, airport cars, must-do activities and a car for every leg. */
+export interface TripPart { kind: "hotel" | "airport" | "activity" | "transfer"; title: string; option?: string; supplier: string; price: number; separate: number; cancel: string; secure: number; nights?: number; minutes?: number }
+export interface TripActivity extends TripPart {
+  attraction_id: string; product_id: string; suppliers: string[]; hours: number | null; pickup: boolean; rating: number;
+  image: ImageRef | null; must_do: boolean; share: number; own_way: boolean;
+}
+export interface TripStop { activity: TripActivity; out: TripPart | null; back: TripPart | null }
+export interface TripDay { day: number; date: string; label: "Arrive" | "Sightseeing" | "Free day" | "Depart"; items?: TripPart[]; stops?: TripStop[] }
+export interface TripMore { attraction_id: string; attraction: string; share: number; must_do: boolean; price_pp: number; option: string; rank?: number }
+export interface TripBasis { step: string; how: string; text: string }
+export interface TripPlan {
+  hotel_id: string; hotel: string; zone: string; zone_name: string; nights: number; party: string; market: string; pax: number;
+  days: TripDay[]; skipped: { attraction_id: string; attraction: string; reason: string }[]; more: TripMore[];
+  status: "ready" | "blocked"; reasons: string[]; bookings: number; tbo_cost: number; separate: number; friction: number; sell: number;
+  agent_saving: number; agent_saving_inr: number; margin: number; margin_inr: number; promise: number; must_do_rule: string; basis?: TripBasis[];
+  trip_id: string; decision: { decision: "approve" | "reject"; audit_id: string; ts: string; approver: string } | null; decision_stale: boolean;
+}
+export interface TripHotel { hotel_id: string; name: string; star: number; zone: string; default?: boolean }

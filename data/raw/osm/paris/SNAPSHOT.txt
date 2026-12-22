@@ -1,0 +1,10 @@
+OpenStreetMap snapshot for SameSame (data (c) OpenStreetMap contributors, ODbL 1.0)
+pulled_at_utc: 2026-12-21T19:14:02Z
+osm_base[hotels]: 2026-12-21T19:09:05Z
+osm_base[river]: 2026-12-21T19:10:06Z
+osm_base[roads]: 2026-12-21T19:10:06Z
+osm_base[districts]: 2026-12-21T19:13:05Z
+query[hotels]: [out:json][timeout:300];nwr["tourism"="hotel"](48.815,2.225,48.903,2.47);out center tags;
+query[river]: [out:json][timeout:180];way["waterway"="river"]["name"~"Seine"](48.815,2.225,48.903,2.47);out geom;
+query[roads]: [out:json][timeout:240];way["highway"~"^(motorway|trunk|primary)$"](48.815,2.225,48.903,2.47);out geom;
+query[districts]: [out:json][timeout:300];rel["boundary"="administrative"]["admin_level"="9"](48.815,2.225,48.903,2.47);out geom;

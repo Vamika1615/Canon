@@ -57,3 +57,14 @@ def test_time_split_has_no_leak():
     assert M.TRAIN["features"][1] <= M.TRAIN["labels"][0]
     assert M.TEST["features"][1] <= M.TEST["labels"][0]
     assert M.TRAIN["labels"][1] <= M.TEST["labels"][0]
+
+
+def test_product_page_lists_every_supplier_listing():
+    from fastapi.testclient import TestClient
+    from samesame.api.app import app
+    c = TestClient(app)
+    top = c.get("/api/discover").json()["items"][0]
+    p = c.get(f"/api/discover/{top['product_id']}").json()
+    assert len(p["listings"]) == top["listings"]
+    assert p["price_from"] == top["price_pp"] and sum(l["cheapest"] for l in p["listings"]) >= 1
+    assert c.get("/api/discover/no-such-product").status_code == 404

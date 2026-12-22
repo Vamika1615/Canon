@@ -38,7 +38,7 @@ def labels(listing_ids_a, listing_ids_b) -> tuple[np.ndarray, np.ndarray, np.nda
         human = {}
         for line in config.LABELS_PATH.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
-            if r.get("action") == "label" and r.get("left") and r.get("right"):
+            if r.get("action") == "label" and r.get("left") and r.get("right") and r.get("label") != "N":   # "not sure" teaches nothing
                 human[r["audit_id"]] = (r["left"], r["right"], r["label"] == "S")
             elif r.get("action") == "undo":
                 human.pop(r["audit_id"], None)
@@ -63,7 +63,8 @@ def tour_labels() -> dict:
     return dict(zip(at["listing_id"], at["variant_id"]))
 
 
-def fit(X: np.ndarray, y: np.ndarray, ha: np.ndarray, hb: np.ndarray, ok: np.ndarray) -> tuple[lgb.Booster, np.ndarray, dict]:
+def fit(X: np.ndarray, y: np.ndarray, ha: np.ndarray, hb: np.ndarray, ok: np.ndarray,
+        never: np.ndarray | None = None) -> tuple[lgb.Booster, np.ndarray, dict]:
     """Out-of-fold scoring, grouped by hotel.
 
     Trainable hotels are split into FOLDS groups. The model for fold k trains only on pairs touching no fold-k
@@ -84,7 +85,9 @@ def fit(X: np.ndarray, y: np.ndarray, ha: np.ndarray, hb: np.ndarray, ok: np.nda
         p[score] = b.predict(X[score])
     final = lgb.train(PARAMS, lgb.Dataset(X[ok], y[ok], feature_name=FEATURES), num_boost_round=300)
     p[~ok] = final.predict(X[~ok])
-    po, yo = p[ok], y[ok]
+    # Thresholds are chosen on what auto-merge can actually merge: a pair a hard rule blocks (different brand, branch
+    # number, over 1.5 km) never merges whatever its score, so it can't cost auto-merge any precision.
+    po, yo = np.where(never[ok], 0.0, p[ok]) if never is not None else p[ok], y[ok]
     auto_data = _precision_threshold(po, yo, AUTO_MERGE_PRECISION)
     auto = max(auto_data, AUTO_FLOOR)
     pos = np.sort(po[yo == 1])

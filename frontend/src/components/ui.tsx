@@ -34,7 +34,7 @@ export function Segmented<T extends string>({ value, options, onChange, size = "
     <div className="relative inline-flex rounded-full border border-sky-200 bg-sky-100/80 p-1">
       {options.map((o) => (
         <button key={o.value} onClick={() => onChange(o.value)}
-          className={cn("relative z-10 rounded-full font-semibold transition-colors", size === "lg" ? "px-6 py-2.5 text-[17px]" : "px-4 py-1.5",
+          className={cn("relative z-10 whitespace-nowrap rounded-full font-semibold transition-colors", size === "lg" ? "px-6 py-2.5 text-[17px]" : "px-3.5 py-1 text-sm",
             value === o.value ? "text-white" : "text-ink-soft hover:text-ink")}>
           {value === o.value && (
             <motion.span layoutId={`seg-${options.map((x) => x.value).join("-")}`} className="absolute inset-0 -z-10 rounded-full bg-accent-700 shadow-card"

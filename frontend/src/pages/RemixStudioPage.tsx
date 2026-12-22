@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, ArrowRight, BarChart3, Bus, Car, Check, CheckCircle2, ChevronDown, Dice5, Loader2, RefreshCw, ShieldCheck, SlidersHorizontal, Ticket, Utensils, X, XCircle } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import type { ApprovalItem, Meta, RemixBooking, RemixLeg, RemixOverview, RemixPart, RemixResult, RemixSettings, RemixStats, RemixSummary } from "@/contracts";
+import { Link, useSearchParams } from "react-router-dom";
+import type { RemixOption, ApprovalItem, Meta, RemixBooking, RemixLeg, RemixOverview, RemixPart, RemixResult, RemixSettings, RemixStats, RemixSummary } from "@/contracts";
 import { getJSON, inr, useApi } from "@/lib/api";
 import { usePresenterAction } from "@/lib/presenter";
-import { PageHeader } from "@/components/PageHeader";
+import { PageBand } from "@/components/PageHeader";
 import { Disclosure, Drawer } from "@/components/Disclosure";
 import { ErrorState, Loading } from "@/components/States";
 import { SupplierBadge, Tip, cn } from "@/components/ui";
@@ -40,12 +40,13 @@ export default function RemixStudioPage() {
   const changed = JSON.stringify(knobs) !== JSON.stringify(DEFAULT_KNOBS);
 
   return (
-    <div className="mx-auto max-w-[1400px] px-8 pb-10 pt-8">
-      <PageHeader title="Rebuild supplier packages for less"
-        subtitle="Each tour package is rebuilt from the same parts other suppliers sell separately. A bundle is offered only when it is the same experience, cheaper for the agent, and leaves TBO a margin."
-        right={<button onClick={() => setRulesOpen(true)} className="relative flex items-center gap-2 rounded-full border border-paper-line bg-paper px-4 py-2 text-sm font-medium text-ink-soft hover:border-accent-500">
-          <SlidersHorizontal className="h-4 w-4" />Publish rules{changed && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-sun-500" />}</button>} />
-      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
+    <>
+    <PageBand overlap={false} title="Tour package bundles"
+      subtitle="Supplier packages rebuilt from parts sold separately: offered only when it's the same experience, cheaper for the agent, and leaves TBO a margin."
+      right={<div className="flex items-center gap-2"><Link to="/trips" className="rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white ring-1 ring-white/25 hover:bg-white/20">Trip bundles</Link><button onClick={() => setRulesOpen(true)} className="relative flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-medium text-white ring-1 ring-white/25 hover:bg-white/20">
+        <SlidersHorizontal className="h-4 w-4" />Publish rules{changed && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-sun-500" />}</button></div>} />
+    <div className="mx-auto max-w-[1400px] px-8 pb-10">
+      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside>{overview.status === "ready" ? <ProductList o={overview.data} active={v} onPick={pick} /> : <Loading what="Loading products" />}</aside>
         <div className="min-w-0">
           {(detail.status === "loading" || !v) && <Loading what="Assembling parts" />}
@@ -59,6 +60,7 @@ export default function RemixStudioPage() {
         <Guardrails knobs={knobs} setKnobs={setKnobs} r={detail.status === "ready" ? detail.data : null} />
       </Drawer>
     </div>
+    </>
   );
 }
 
@@ -76,7 +78,7 @@ function ProductList({ o, active, onPick }: { o: RemixOverview; active: string |
   const row = (it: RemixSummary) => (
     <li key={it.variant_id}>
       <button onClick={() => onPick(it.variant_id)} className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
-        active === it.variant_id ? "bg-accent-700 text-white" : "hover:bg-paper")}>
+        active === it.variant_id ? "bg-accent-700 text-white" : "hover:bg-paper-warm")}>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-medium">{short(it.attraction)}</span>
           <span className={cn("block truncate text-sm", active === it.variant_id ? "text-white/75" : "text-ink-mute")}>{variantLabel(it)}</span>
@@ -88,11 +90,11 @@ function ProductList({ o, active, onPick }: { o: RemixOverview; active: string |
     </li>
   );
   return (
-    <div className="lg:sticky lg:top-[132px]">
-      <div className="px-3 text-xs font-semibold uppercase tracking-wide text-ink-mute">Ready to sell · {ready.length}</div>
+    <div className="rounded-2xl border border-paper-line bg-paper p-2 shadow-card lg:sticky lg:top-[132px]">
+      <div className="px-3 pt-2 text-sm font-semibold text-ok-700">Ready to sell <span className="ml-1 rounded-full bg-ok-50 px-2 py-0.5 text-xs tabular-nums">{ready.length}</span></div>
       <ul className="mt-2 space-y-0.5">{ready.map(row)}</ul>
-      <button onClick={() => setShowRest(!showRest)} className="mt-4 flex w-full items-center justify-between px-3 text-xs font-semibold uppercase tracking-wide text-ink-mute hover:text-ink">
-        Not offered · {rest.length}<ChevronDown className={cn("h-4 w-4 transition-transform", showRest && "rotate-180")} />
+      <button onClick={() => setShowRest(!showRest)} className="mt-4 flex w-full items-center justify-between px-3 text-sm font-semibold text-ink-mute hover:text-ink">
+        <span>Not offered <span className="ml-1 rounded-full bg-sand-100 px-2 py-0.5 text-xs tabular-nums">{rest.length}</span></span><ChevronDown className={cn("h-4 w-4 transition-transform", showRest && "rotate-180")} />
       </button>
       {showRest && <ul className="mt-2 max-h-[420px] space-y-0.5 overflow-auto">{rest.map(row)}</ul>}
       <p className="mt-5 px-3 text-xs leading-relaxed text-ink-mute">
@@ -108,9 +110,17 @@ function RemixView({ r, showTp, onToggleTp, bookBeat, seed, seedNote, isDemo }:
   const pkg = r.packaged;
   const appr = useApi<{ queue: ApprovalItem[] }>("/api/remix/approvals");
   const decision = appr.status === "ready" ? appr.data.queue.find((i) => i.variant_id === r.variant_id)?.decision : undefined;
-  const [bookTick, setBookTick] = useState(0);
+  const bookTick = 0;
+  const [saving, setSaving] = useState(false);
+  const decided = appr.status === "ready" ? appr.data.queue.find((i) => i.variant_id === r.variant_id)?.decided ?? null : null;
+  const approve = async (decision: "approve" | "reject") => {
+    setSaving(true);
+    try { await fetch(`/api/remix/approvals/${r.variant_id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ decision }) }); appr.reload(); }
+    finally { setSaving(false); }
+  };
+  const undoDecision = async (audit: string) => { await fetch(`/api/remix/approvals/undo/${audit}`, { method: "POST" }); appr.reload(); };
   const status = r.status === "ready"
-    ? { cls: "bg-ok-50 text-ok-700", text: decision === "approve" ? "Ready · approved and on sale" : decision === "reject" ? "Ready · rejected in Review" : "Ready · waiting for approval in Review" }
+    ? { cls: "bg-ok-50 text-ok-700", text: decision === "approve" ? "Approved · on sale" : decision === "reject" ? "Rejected" : "Ready · waiting for your approval" }
     : (r.gap ?? 1) <= 0 ? { cls: "bg-sand-100 text-ink-soft", text: "The supplier's package is cheaper" }
       : { cls: "bg-danger-50 text-danger-700", text: r.status === "blocked" ? "Not offered: it breaks a publish rule" : "Can't be rebuilt from parts" };
   const priced = !!(r.parts && pkg && r.sell != null);
@@ -118,9 +128,17 @@ function RemixView({ r, showTp, onToggleTp, bookBeat, seed, seedNote, isDemo }:
     <div className="space-y-4">
       <div>
         <span className={cn("rounded-full px-3 py-1 text-xs font-semibold", status.cls)}>{status.text}</span>
+        {r.availability === "quoted" && <Tip content="Built from the prices and terms in supplier sheets and feeds. Availability and today's price are checked with each supplier only when it is booked.">
+          <span className="ml-2 cursor-help rounded-full border border-paper-line px-3 py-1 text-xs text-ink-mute">Quoted · not live-checked</span></Tip>}
         <h2 className="mt-3 text-[34px] leading-tight text-ink">{short(r.attraction)}</h2>
         <div className="text-lg text-ink-mute">{r.name}</div>
       </div>
+
+      {r.recommendation && r.recommendation.verdict !== "remix" && (
+        <div className={cn("rounded-2xl px-5 py-3 text-[15px]", r.recommendation.verdict === "package" ? "bg-sand-100 text-ink" : "bg-paper-warm text-ink-soft")}>
+          <b>{r.recommendation.verdict === "package" ? "Keep the package" : "No bundle"}:</b> {r.recommendation.text}
+        </div>
+      )}
 
       {priced ? (
         <section className="rounded-3xl border border-paper-line bg-paper p-6 shadow-card">
@@ -143,12 +161,19 @@ function RemixView({ r, showTp, onToggleTp, bookBeat, seed, seedNote, isDemo }:
             <Metric label="Books first time" value={pct(r.promise)} sub={`cancel: ${r.cancel}`} />
           </div>
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button onClick={() => setBookTick((t) => t + 1)} className="rounded-full bg-accent-700 px-6 py-2.5 font-semibold text-white hover:bg-accent-900">Book bundle</button>
-            <button onClick={onToggleTp} className="rounded-full px-4 py-2.5 text-sm font-medium text-ink-soft hover:bg-paper-warm">{showTp ? "Hide" : "How is this priced?"}</button>
-            <Tip content="True Price = the listed price plus what its risks are expected to cost: cancellation, price changes and failed bookings. Prices compare on True Price, never on sticker alone.">
-              <span className="cursor-help text-xs text-ink-mute underline decoration-dotted">Prices shown are True Prices</span>
-            </Tip>
+            {r.status === "ready" && (decided ? (
+              <span className="flex items-center gap-2">
+                <span className={cn("rounded-full px-4 py-2 text-sm font-semibold", decided.decision === "approve" ? "bg-ok-50 text-ok-700" : "bg-sand-100 text-ink-soft")}>
+                  {decided.decision === "approve" ? "Approved · on sale to agents" : "Rejected · not sold"}</span>
+                <button onClick={() => undoDecision(decided.audit_id)} className="text-sm text-ink-mute underline hover:text-ink">Undo</button>
+              </span>
+            ) : (<>
+              <button onClick={() => approve("approve")} disabled={saving} className="rounded-full bg-accent-700 px-6 py-2.5 font-semibold text-white hover:bg-accent-900 disabled:opacity-60">Approve for sale</button>
+              <button onClick={() => approve("reject")} disabled={saving} className="rounded-full border border-paper-line px-5 py-2.5 font-semibold text-ink-soft hover:border-danger-500 hover:text-danger-700">Reject</button>
+            </>))}
+            <button onClick={onToggleTp} className="ml-auto rounded-full px-4 py-2.5 text-sm font-medium text-ink-soft hover:bg-paper-warm">{showTp ? "Hide pricing" : "How is this priced?"}</button>
           </div>
+          {r.options && r.options.length > 0 && <BundleOptions options={r.options} />}
           {r.status !== "ready" && <div className="mt-4 rounded-xl bg-paper-warm px-4 py-3 text-sm text-ink-soft">{r.reasons.join("; ")}.</div>}
         </section>
       ) : (
@@ -173,6 +198,25 @@ function RemixView({ r, showTp, onToggleTp, bookBeat, seed, seedNote, isDemo }:
         <PriceBreakdown r={r} />
       </Disclosure>}
       {priced && <BookRemix r={r} active={bookBeat} trigger={bookTick} demoSeed={isDemo ? seed : 1} seedNote={isDemo ? seedNote : "Seed 1, the first tried."} />}
+    </div>
+  );
+}
+
+/** The best feasible bundle per objective: cheapest for the agent, most reliable, best margin. They can differ; the agent picks the trade-off. */
+function BundleOptions({ options }: { options: RemixOption[] }) {
+  const others = options.filter((o) => !o.wins.includes("Cheapest for the agent"));
+  if (!others.length) return null;
+  return (
+    <div className="mt-5 border-t border-paper-line pt-4">
+      <div className="text-sm font-semibold text-ink-soft">Other trade-offs</div>
+      <ul className="mt-2 space-y-1.5">
+        {others.map((o) => (
+          <li key={o.objective} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+            <span className="font-medium text-ink">{o.wins.join(" · ")}</span>
+            <span className="text-ink-mute">{inr(o.sell)} for 2 · agent saves {inr(o.agent_saving_inr)} · books first time {pct(o.promise)} · slot {o.slot}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -366,11 +410,11 @@ export function BookRemix({ r, active, demoSeed, seedNote, withStats = true, tri
     <section ref={ref} className={cn("scroll-mt-36 rounded-2xl border bg-paper p-5", active || res ? "border-accent-500" : "border-paper-line")}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-[640px]">
-          <h3 className="text-[16px] font-semibold text-ink">Booking it, live (sandbox)</h3>
+          <h3 className="text-[16px] font-semibold text-ink">Test a booking (sandbox)</h3>
           <p className="text-sm text-ink-mute">The riskiest part is booked first. If a part fails, an identical part from another supplier takes over; if none is left, TBO cancels and buys the package so the client still travels.</p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <button onClick={() => run(demoSeed)} className="rounded-full bg-accent-700 px-4 py-2 text-sm font-semibold text-white hover:bg-accent-900">{res ? "Book again" : "Book bundle"}</button>
+          <button onClick={() => run(demoSeed)} className="rounded-full bg-accent-700 px-4 py-2 text-sm font-semibold text-white hover:bg-accent-900">{res ? "Run again" : "Run a test booking"}</button>
           <button onClick={() => run(Math.floor(Math.random() * 1e6))} className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper-warm"><Dice5 className="h-4 w-4" />Fresh seed</button>
           {withStats && <button onClick={async () => setStats(await getJSON<RemixStats>(`/api/remix/book/stats?variant_id=${r.variant_id}&runs=1000`))}
             className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-ink-soft hover:bg-paper-warm"><BarChart3 className="h-4 w-4" />Run 1,000×</button>}

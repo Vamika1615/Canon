@@ -1,4 +1,4 @@
-import { BadgePercent, CalendarRange, Info, Moon, TrendingUp } from "lucide-react";
+import { BadgePercent, BedDouble, Baby, CalendarRange, History, Info, Landmark, Moon, Receipt, TrendingUp } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Condition, SheetRate } from "@/contracts";
 import { cn } from "@/components/ui";
@@ -32,16 +32,21 @@ export function RateGrid({ rates }: { rates: SheetRate[] }) {
     return out;
   }, [cols]);
   const rows = useMemo(() => {
-    const m = new Map<string, { name: string; code: string | null; status: string; cells: Record<string, number> }>();
+    const m = new Map<string, { name: string; code: string | null; status: string; cells: Record<string, number>; old: Record<string, boolean> }>();
     for (const r of shown) {
       const k = r.room_id ?? `raw:${r.room}`;
-      const row = m.get(k) ?? { name: r.room_name, code: r.code, status: r.room_status, cells: {} };
-      row.cells[`${r.season_from}|${r.season_to}|${r.days}|${r.occupancy}`] = r.price;
+      const row = m.get(k) ?? { name: r.room_name, code: r.code, status: r.room_status, cells: {}, old: {} };
+      const ck = `${r.season_from}|${r.season_to}|${r.days}|${r.occupancy}`;
+      row.cells[ck] = r.price;
+      row.old[ck] = r.status === "expired" || r.status === "superseded";
       m.set(k, row);
     }
     return [...m.values()];
   }, [shown]);
   const showSub = cols.some((c) => c.days || c.occ);
+  const count = (k: string) => rates.filter((r) => r.status === k).length;
+  const replacedBy = shown.find((r) => r.status === "superseded")?.superseded_by;
+  const replacedFile = replacedBy ? rates.find((r) => r.import_id === replacedBy)?.source_file : null;
   if (!rates.length) return <div className="text-sm text-ink-mute">No rates from supplier sheets yet.</div>;
   return (
     <div>
@@ -59,7 +64,11 @@ export function RateGrid({ rates }: { rates: SheetRate[] }) {
             </select></label>
         )}
         <span className="text-ink-mute">{shown.length.toLocaleString("en-IN")} rates · {currency ?? "currency not stated"} · per room per night as the sheet states</span>
+        {(count("superseded") > 0 || count("expired") > 0) && (
+          <span className="flex items-center gap-1 text-ink-mute"><History className="h-3.5 w-3.5" />{count("current")} current · {count("superseded")} replaced by a newer sheet · {count("expired")} expired</span>
+        )}
       </div>
+      {replacedFile && <div className="mt-2 rounded-lg bg-sand-100 px-3 py-1.5 text-sm text-ink-soft">This sheet's rates were replaced by <b>{replacedFile}</b>. They're kept for the record and greyed out here.</div>}
       <div className="mt-3 overflow-x-auto rounded-xl border border-paper-line">
         <table className="w-max min-w-full text-sm tabular-nums">
           <thead className="bg-paper-warm/60 text-xs text-ink-mute">
@@ -76,7 +85,7 @@ export function RateGrid({ rates }: { rates: SheetRate[] }) {
                   <div className="font-medium text-ink">{r.name}</div>
                   <div className="text-xs text-ink-mute">{r.code && <span className="font-mono">{r.code}</span>}{r.status === "person" && <span className="ml-1 text-warn-500">room awaiting a person</span>}</div>
                 </td>
-                {cols.map((c) => <td key={c.key} className="border-l border-paper-line px-3 py-1.5 text-right">{r.cells[c.key] != null ? money(r.cells[c.key], currency) : <span className="text-ink-mute">—</span>}</td>)}
+                {cols.map((c) => <td key={c.key} className="border-l border-paper-line px-3 py-1.5 text-right">{r.cells[c.key] != null ? <span className={cn(r.old[c.key] && "text-ink-mute line-through decoration-1")}>{money(r.cells[c.key], currency)}</span> : <span className="text-ink-mute">—</span>}</td>)}
               </tr>
             ))}
           </tbody>
@@ -97,9 +106,14 @@ export function Terms({ conditions }: { conditions: Condition[] }) {
         {items.map((c, i) => {
           const [Icon, title] = c.kind === "discount" ? [BadgePercent, `${c.percent}% off for ${c.max_nights ? `${c.min_nights}–${c.max_nights}` : `${c.min_nights}+`} nights`]
             : c.kind === "markup" ? [TrendingUp, `Mark up ${c.percent}% before selling`]
-            : c.kind === "min_stay" ? [Moon, c.fee ? `${money(c.fee, "USD")} per room per night if the minimum stay isn't met` : "Minimum stay applies"]
+            : c.kind === "min_stay" ? [Moon, c.fee ? `${money(c.fee, "USD")} per room per night if the minimum stay isn't met` : c.min_nights ? `Minimum stay ${c.min_nights} nights` : "Minimum stay applies"]
             : c.kind === "booking_window" ? [CalendarRange, c.from ? `Book between ${fmtDate(c.from)} and ${fmtDate(c.to ?? null)}` : "Booking window"]
             : c.kind === "dynamic_dates" ? [CalendarRange, "Dynamic-rate dates (sheet rates don't apply)"]
+            : c.kind === "tax" ? [Receipt, `${c.percent}% tax ${c.included ? "included in the rates" : "on top of the rates"}`]
+            : c.kind === "city_tax" ? [Landmark, c.fee ? `City / tourism fee ${c.fee}${c.per ? ` per ${c.per}` : ""}, on top` : "City / tourism fee on top"]
+            : c.kind === "extra_bed" ? [BedDouble, c.fee ? `Extra bed ${c.fee}` : "Extra bed charged"]
+            : c.kind === "children" ? [Baby, c.free_under ? `Children under ${c.free_under} stay free` : "Child policy"]
+            : c.kind === "validity" ? [CalendarRange, `Rates valid ${fmtDate(c.from ?? null)} – ${fmtDate(c.to ?? null)}`]
             : [Info, "Rate basis"];
           return (
             <li key={i} className="flex gap-3 rounded-xl border border-paper-line px-3 py-2">

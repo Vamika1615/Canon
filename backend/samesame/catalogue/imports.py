@@ -63,11 +63,14 @@ def supplier_from_filename(filename: str) -> str:
 
 
 # ------------------------------------------------------------------ imports
-def list_meta() -> list[dict]:
+def list_meta(kind: str = "hotels") -> list[dict]:
+    """Imports of one kind: hotel sheets ("hotels") or sightseeing sheets ("tours"), kept apart."""
     out = []
     for d in sorted(_root().glob("imp-*")):
         if (d / "meta.json").exists():
-            out.append(_read(d / "meta.json"))
+            m = _read(d / "meta.json")
+            if m.get("kind", "hotels") == kind:
+                out.append(m)
     return sorted(out, key=lambda m: m["uploaded_at"], reverse=True)
 
 
@@ -85,10 +88,10 @@ def source(import_id: str) -> tuple[bytes, str]:
     return (d / m["stored_as"]).read_bytes(), m["file"]
 
 
-def create(data: bytes, filename: str, supplier: str | None, resolve) -> tuple[dict, bool]:
+def create(data: bytes, filename: str, supplier: str | None, resolve, kind: str = "hotels") -> tuple[dict, bool]:
     """Store and resolve an upload. resolve(data, filename) -> result. Returns (meta, created?)."""
     sha = hashlib.sha256(data).hexdigest()
-    for m in list_meta():
+    for m in list_meta(kind):
         if m["sha256"] == sha and m["status"] != "removed":
             return m, False
     res = resolve(data, filename)                       # raises SheetError before anything is written
@@ -98,7 +101,7 @@ def create(data: bytes, filename: str, supplier: str | None, resolve) -> tuple[d
         d.mkdir(parents=True, exist_ok=False)
         ext = Path(filename).suffix.lower() if Path(filename).suffix.lower() in (".csv", ".xlsx", ".xlsm", ".txt") else ".csv"
         (d / f"source{ext}").write_bytes(data)
-        m = {"id": import_id, "file": filename, "supplier": (supplier or "").strip() or supplier_from_filename(filename),
+        m = {"id": import_id, "kind": kind, "file": filename, "supplier": (supplier or "").strip() or supplier_from_filename(filename),
              "status": "draft", "uploaded_at": _now(), "applied_at": None, "removed_at": None, "checked_at": _now(),
              "sha256": sha, "stored_as": f"source{ext}", "bytes": len(data), "layout": res["layout"], "summary": res["summary"]}
         _write(d / "result.json", res)
@@ -150,7 +153,7 @@ def decide(import_id: str, sheet_id: str, kind: str, value: str, room: str | Non
     if kind not in ("hotel", "room") or not value:
         raise ImportError_("A decision needs a kind (hotel or room) and a value.")
     res = result(import_id)
-    h = next((h for h in res["hotels"] if h["sheet_id"] == sheet_id), None)
+    h = next((h for h in res.get("hotels", []) if h["sheet_id"] == sheet_id), None)
     if not h:
         raise ImportError_("No such hotel in this import.")
     if kind == "room" and not any(r["raw"] == room for r in h["rooms"]):

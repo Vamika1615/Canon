@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
  *  ←/→ step; Space fires the beat's primary action; "." toggles the step indicator. */
 const BURJ = encodeURIComponent("burj khalifa");
 export const BEATS = [
-  { key: 1, path: "/import", title: "Import a supplier's rate sheet", action: "Space → import the sample price grid", owner: "A" },
+  { key: 1, path: "/import/hotels", title: "Import a supplier's rate sheet", action: "Space → import the sample price grid", owner: "A" },
   { key: 2, path: "/hotels?view=today", title: "86 listings become 20 hotels", action: "Space → one card per hotel", owner: "A" },
   { key: 3, path: "/hotels/demo?tp=1", title: "Offers compared on True Price", action: "Space → toggle True Price", owner: "B" },
   { key: 4, path: "/hotels/demo?book=1", title: "Book both: a failed booking fails over", action: "Space → Book both", owner: "B" },

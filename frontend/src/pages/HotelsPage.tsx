@@ -7,16 +7,19 @@ import { getJSON, inr, useApi } from "@/lib/api";
 import { usePresenterAction } from "@/lib/presenter";
 import { OfflineMap, type MapLine, type Pin } from "@/components/OfflineMap";
 import { Empty, ErrorState, Loading } from "@/components/States";
-import { AnimatedNumber, Illustrative, Segmented, Stars, SupplierAvatars, SupplierBadge, Tip, cn, metres } from "@/components/ui";
-import { PageHeader } from "@/components/PageHeader";
+import { Illustrative, SUPPLIER_COLOR, Segmented, Stars, SupplierBadge, Tip, cn, metres } from "@/components/ui";
+import { PageBand } from "@/components/PageHeader";
+import { useCity } from "@/lib/useCity";
+import { ImportButton } from "@/components/ImportButton";
 import { WhyChips } from "@/components/WhyChips";
 
 type View = "today" | "samesame";
 const SPRING = { type: "tween", ease: [0.22, 1, 0.36, 1], duration: 0.55 } as const;
 
 export default function HotelsPage() {
-  const res = useApi<HotelSearch>("/api/hotels/search");
-  if (res.status === "loading") return <Loading what="Searching 6 suppliers" />;
+  const { city, name } = useCity();
+  const res = useApi<HotelSearch>(`/api/hotels/search?city=${city}`);
+  if (res.status === "loading") return <Loading what={`Searching 6 suppliers in ${name}`} />;
   if (res.status === "error") return <ErrorState error={res.error} onRetry={res.reload} />;
   if (!res.data.today.length) return <Empty title="No hotels for this search">Try widening the area or the star filter.</Empty>;
   return <Listing data={res.data} />;
@@ -105,18 +108,19 @@ function Listing({ data }: { data: HotelSearch }) {
   const c = data.counters;
   const toggle = (k: string) => setActive((a) => a.includes(k) ? a.filter((x) => x !== k) : [...a, k]);
   return (
-    <div className="mx-auto max-w-[1400px] px-8 pb-10 pt-8">
-      <PageHeader title={view === "samesame" ? <>{c.unique_hotels} hotels <span className="text-ink-mute">from {c.raw_listings} supplier listings</span></> : <>{c.raw_listings} listings, as suppliers send them</>}
-        subtitle={<SearchSummary data={data} />}
-        right={<Segmented size="md" value={view} onChange={setView}
-          options={[{ value: "samesame", label: "One card per hotel" }, { value: "today", label: "As suppliers list them" }]} />} />
+    <>
+    <PageBand title={`Hotels in ${data.params.city}`} subtitle={<SearchSummary data={data} />}
+      right={<ImportButton onDark to="/import/hotels" label="Import hotel sheet" />} />
+    <div className="mx-auto max-w-[1400px] px-8 pb-10">
       <FilterBar data={data} active={active} toggle={toggle} f={f} setF={setF} view={view} bounds={bounds} shown={cards.length} total={all.length}
-        onClear={() => { setF(NO_FILTERS); setActive([]); }} />
+        onClear={() => { setF(NO_FILTERS); setActive([]); }}
+        viewSwitch={<Segmented size="md" value={view} onChange={setView}
+          options={[{ value: "samesame", label: "One per hotel" }, { value: "today", label: "Raw listings" }]} />} />
       {view === "today" && active.length > 0 && <div className="mt-2 text-sm text-sun-700">Suppliers write "BB NRF" or "Incl. ABF", never "breakfast", so a keyword filter misses most of them.</div>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0">
-          <div className="mb-3 text-sm text-ink-mute">{view === "today" ? (f.sort === "best" ? "Sorted by listed price." : `Sorted by ${SORT_LABEL[f.sort].toLowerCase()}.`) : <><b className="text-ink-soft"><AnimatedNumber value={c.duplicates_collapsed} /></b> duplicates merged · ranked by True Price, reliability and fit · hover <i>why</i> on a card</>}</div>
+          <div className="mb-3 text-sm text-ink-mute">{view === "today" ? (f.sort === "best" ? "Sorted by listed price." : `Sorted by ${SORT_LABEL[f.sort].toLowerCase()}.`) : <>{c.unique_hotels} hotels from {c.raw_listings} supplier listings</>}</div>
           <LayoutGroup>
             {cards.length === 0 && <Empty title="Nothing matches these filters">Remove a filter to see more hotels.</Empty>}
             <div className={cn("grid gap-4", view === "today" ? "grid-cols-1 2xl:grid-cols-2" : "grid-cols-1 gap-y-5")}>
@@ -145,6 +149,7 @@ function Listing({ data }: { data: HotelSearch }) {
         </aside>
       </div>
     </div>
+    </>
   );
 }
 
@@ -172,8 +177,7 @@ function Stack({ card, pulse, metresAway, onHover, onOpen }: { card: HotelCard; 
   return (
     <div id={`card-${card.cluster_id}`} className="relative" onMouseEnter={() => onHover(card.cluster_id)} onMouseLeave={() => onHover(null)}>
       {rest.slice(0, 4).map((id, i) => (
-        <motion.div key={id} layoutId={id} transition={SPRING} className="absolute rounded-2xl border border-paper-line bg-sand-100 shadow-sm"
-          style={{ top: (rest.length > 4 ? 4 : rest.length) * 5 - i * 5 + 5, left: (rest.length > 4 ? 4 : rest.length) * 5 - i * 5 + 5, width: "100%", height: "100%", zIndex: 1 + i }} />
+        <motion.div key={id} layoutId={id} transition={SPRING} className="absolute inset-0 rounded-2xl opacity-0" style={{ zIndex: 1 + i }} />
       ))}
       {rest.slice(4).map((id) => (
         <motion.div key={id} layoutId={id} transition={SPRING} className="absolute inset-0 rounded-3xl bg-paper opacity-0" />
@@ -181,40 +185,41 @@ function Stack({ card, pulse, metresAway, onHover, onOpen }: { card: HotelCard; 
       <motion.div layoutId={lead} transition={SPRING} onClick={onOpen}
         className={cn("relative z-10 flex cursor-pointer overflow-visible rounded-2xl border bg-paper shadow-card transition-shadow hover:shadow-lift",
           look ? "border-danger-500/60" : "border-paper-line", pulse && "pulse-danger")}>
-        <div className="relative w-[200px] shrink-0">
-          <Illustrative img={card.image} className="h-full min-h-[170px] w-full rounded-l-2xl" label={false} />
-          <span className="absolute left-3 top-3 rounded-full bg-paper/95 px-2.5 py-0.5 text-sm font-semibold text-ink shadow-card">#{card.rank}</span>
+        <div className="relative w-[150px] shrink-0">
+          <Illustrative img={card.image} className="h-full min-h-[128px] w-full rounded-l-2xl" label={false} />
+          <span className="absolute left-2 top-2 rounded-full bg-paper/95 px-2 py-0.5 text-xs font-semibold text-ink">{card.rank}</span>
         </div>
-        <div className="min-w-0 flex-1 p-5">
+        <div className="min-w-0 flex-1 p-4">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-[20px] font-semibold leading-tight text-ink">{card.name}</div>
+              <div className="text-[17px] font-semibold leading-tight text-ink">{card.name}</div>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-mute">
                 <Stars n={card.star} /><span>·</span><span>{Math.round(metresAway).toLocaleString("en-IN")} m</span><span>·</span><span>{card.district}</span>
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <SupplierAvatars names={card.suppliers} />
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-ink-mute">
+                <Tip content={<>{card.suppliers.join(" · ")}<br />One hotel, one card. Offers compared inside.</>}><span className="inline-flex cursor-help items-center gap-1.5"><span className="flex -space-x-1">{card.suppliers.slice(0, 6).map((n) => <span key={n} className="h-3.5 w-3.5 rounded-full ring-2 ring-paper" style={{ background: SUPPLIER_COLOR[n] ?? "#76829a" }} />)}</span>{card.suppliers.length} supplier{card.suppliers.length === 1 ? "" : "s"}</span></Tip>
                 {!!card.sheet_rates && (
                   <Tip content={<>{card.sheet_rates} contracted rates from {card.sheet_suppliers?.join(", ")}'s rate sheet, mapped onto this hotel's rooms.</>}>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-50 px-2.5 py-1 text-[13px] font-semibold text-accent-700">
-                      <FileSpreadsheet className="h-3.5 w-3.5" />Sheet rates · {card.sheet_suppliers?.join(", ")}
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">
+                      <FileSpreadsheet className="h-3 w-3" />Sheet rates
                     </span>
                   </Tip>
                 )}
                 {look && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-danger-500 px-2.5 py-1 text-[13px] font-bold text-white">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-danger-500 px-2 py-0.5 text-xs font-bold text-white">
                     <AlertTriangle className="h-3.5 w-3.5" />Looks the same, isn't
                   </span>
                 )}
               </div>
             </div>
             <div className="shrink-0 text-right">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-mute">From</div>
-              <div className="text-[20px] font-semibold tabular-nums leading-tight">{inr(card.from_price)}</div>
-              {card.true_price_from != null && (<>
-                <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-mute">True Price from</div>
-                <div className="text-[20px] font-semibold tabular-nums leading-tight text-sun-600">{inr(card.true_price_from)}</div>
-              </>)}
+              <div className="text-xs text-ink-mute">from</div>
+              <div className="text-[18px] font-semibold tabular-nums leading-tight">{inr(card.from_price)}</div>
+              {card.true_price_from != null && (
+                <Tip content="True Price: the listed price plus what its risks are expected to cost (cancellation, price changes, failed bookings)">
+                  <div className="mt-1 cursor-help text-xs text-ink-mute">True Price <b className="font-semibold text-sun-600">{inr(card.true_price_from)}</b></div>
+                </Tip>
+              )}
             </div>
           </div>
           {look && (
@@ -222,7 +227,7 @@ function Stack({ card, pulse, metresAway, onHover, onOpen }: { card: HotelCard; 
               Kept apart from <b>{look.other_name}</b>: {look.reasons.map((r) => r.text).join(" · ")}
             </div>
           )}
-          <WhyChips why={card.why} score={card.score} className="mt-3" />
+          <WhyChips why={card.why.filter((w) => !/^true price/i.test(w.label)).slice(0, 2)} score={card.score} className="mt-2.5" />
         </div>
       </motion.div>
     </div>
@@ -257,6 +262,7 @@ function FromSheets({ hotels }: { hotels: SheetOnlyHotel[] }) {
 
 /** Name search over the whole catalogue (every area, plus hotels added from sheets). */
 function FindHotel() {
+  const { city } = useCity();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<CatalogueList | null>(null);
   const [open, setOpen] = useState(false);
@@ -264,9 +270,9 @@ function FindHotel() {
     const k = q.trim();
     if (k.length < 2) { setHits(null); return; }
     let alive = true;
-    const t = setTimeout(() => getJSON<CatalogueList>(`/api/catalogue/hotels?q=${encodeURIComponent(k)}`).then((r) => alive && setHits(r)).catch(() => alive && setHits(null)), 200);
+    const t = setTimeout(() => getJSON<CatalogueList>(`/api/catalogue/hotels?city=${city}&q=${encodeURIComponent(k)}`).then((r) => alive && setHits(r)).catch(() => alive && setHits(null)), 200);
     return () => { alive = false; clearTimeout(t); };
-  }, [q]);
+  }, [q, city]);
   return (
     <div className="relative w-full" onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
       onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
@@ -343,17 +349,17 @@ const PILL = "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm 
 const PILL_ON = "border-accent-700 bg-accent-700 text-white";
 const PILL_OFF = "border-paper-line bg-paper text-ink-soft hover:border-accent-500";
 
-function FilterBar({ data, active, toggle, f, setF, view, bounds, shown, total, onClear }:
+function FilterBar({ data, active, toggle, f, setF, view, bounds, shown, total, onClear, viewSwitch }:
   { data: HotelSearch; active: string[]; toggle: (k: string) => void; f: Filters; setF: (f: Filters) => void; view: View;
-    bounds: readonly [number, number]; shown: number; total: number; onClear: () => void }) {
+    bounds: readonly [number, number]; shown: number; total: number; onClear: () => void; viewSwitch?: ReactNode }) {
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF({ ...f, [k]: v });
   const [lo, hi] = bounds;
   const grouped = view === "samesame";
   const filtered = active.length > 0 || f.stars != null || f.within != null || f.maxPrice != null || f.reliable || f.sheets;
   const priceWord = grouped ? "True Price" : "Price";
   return (
-    <div className="mt-5">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="relative z-10 -mt-8">
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-paper-line bg-paper px-3 py-2.5 shadow-lift">
         {data.filters.map((x) => {
           const on = active.includes(x.key);
           return (
@@ -391,7 +397,8 @@ function FilterBar({ data, active, toggle, f, setF, view, bounds, shown, total, 
             <button onClick={() => set("sheets", !f.sheets)} className={cn(PILL, f.sheets ? PILL_ON : PILL_OFF)}><FileSpreadsheet className="h-3.5 w-3.5" />Sheet rates</button>
           </Tip>
         </>)}
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          {viewSwitch}
           <Menu on={false} align="right" label={<><span className="text-ink-mute">Sort:</span> <span className="text-ink">{SORT_LABEL[f.sort]}</span></>}>
             {(close) => (Object.keys(SORT_LABEL) as Sort[]).filter((k) => grouped || k !== "reliability").map((k) =>
               <Option key={k} on={f.sort === k} onClick={() => { set("sort", k); close(); }}>{SORT_LABEL[k]}</Option>)}

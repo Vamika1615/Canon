@@ -119,6 +119,7 @@ class Meta(BaseModel):
     build: dict = {}                    # artifact timestamps, counts
     demo: dict = {}                     # scenario defaults (book seed + offers); shown on screen, never hidden
     sources: dict = {}                  # where each part of the screen comes from (synthetic / truth / mock)
+    cities: list[dict] = []             # every city Canon covers: id, name, country, airport, demo area, zones
 
 
 class BookStats(BaseModel):
@@ -250,6 +251,8 @@ class CanonicalRoom(BaseModel):
     name: str                           # "Deluxe King, City View"
     attrs: dict                         # {tier, bed, view, ...}
     members: list[dict]                 # [{supplier, raw_name, confidence}]
+    offer_count: int = 0                # supplier offers for this room on the search dates
+    price_from: Optional[float] = None  # cheapest of them
 
 
 class Promise(BaseModel):
@@ -317,7 +320,8 @@ class HotelDetail(BaseModel):
     hero: Optional[ImageRef]
     images: list[ImageRef]
     rooms: list[CanonicalRoom]
-    offers: list[Offer]
+    offers: list[Offer]                 # the like-for-like entry room: the one the booking demo compares
+    all_offers: list[Offer] = []        # every room's offers, for the All offers tab
     params: SearchParams                # the scenario the True Price was computed for
     enrichment: Enrichment
     lookalike: Optional[Lookalike] = None
@@ -425,6 +429,35 @@ class DiscoverItem(BaseModel):
     image: Optional[ImageRef] = None
 
 
+class DiscoverListing(BaseModel):
+    """One supplier's listing inside a product: what they call it and what they charge."""
+    listing_id: str
+    supplier: str
+    title: str
+    description: str
+    price_pp: float
+    rating: Optional[float] = None
+    reviews: Optional[int] = None
+    honour_rate: Optional[float] = None
+    cheapest: bool = False
+
+
+class DiscoverProduct(BaseModel):
+    """A product page: the tour merged across suppliers, what makes it this variant, and every listing behind it."""
+    product_id: str
+    attraction: str
+    name: str
+    about: Optional[dict] = None        # {text, source, license} from Wikipedia
+    dna: list[dict]                     # [{label, value}] what Tour DNA read from the listings
+    hours: Optional[float] = None
+    listings: list[DiscoverListing]
+    price_from: float
+    price_to: float
+    other_variants: list[dict]          # [{product_id, name}] other products of the same attraction
+    image: Optional[ImageRef] = None
+    sheet_offers: list[dict] = []       # rows of applied sightseeing sheets that resolved to this product
+
+
 class DiscoverMethod(BaseModel):
     method: str                         # canon | cheapest_first | most_booked | best_rated
     label: str
@@ -499,10 +532,11 @@ class ReviewItem(BaseModel):
     model_relation: Relation
     routed_by: Literal["gray_zone", "llm_unsure", "constraint_block"]
     reasons: list[str]
+    evidence: dict[str, list[str]] = {}  # {"for": [...], "against": [...], "missing": [...]}: what supports, contradicts, is absent
 
 
 class ReviewLabel(BaseModel):
-    label: Literal["S", "V", "D"]
+    label: Literal["S", "V", "D", "N"]   # N: not enough information; kept apart, never used as a training label
     reviewer: str = "ops"
 
 

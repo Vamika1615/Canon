@@ -34,7 +34,8 @@ def _cell(v) -> str:
     if isinstance(v, date):
         return v.isoformat()
     if isinstance(v, float):
-        return f"{v:.2f}".rstrip("0").rstrip(".") if v != int(v) else str(int(v))
+        # keep every digit Excel stored (up to float precision): coordinates need 5-6 decimals, prices are rounded later
+        return f"{v:.10f}".rstrip("0").rstrip(".") if v != int(v) else str(int(v))
     return str(v).replace(" ", " ").strip()
 
 
@@ -149,9 +150,14 @@ def date_range(text: str) -> tuple[str, str] | None:
 
 def one_date(text: str) -> str | None:
     t = (text or "").strip()
-    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", t)
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})(?:[ T]00:00(?::00)?)?", t)
     if m:
-        return t
+        return f"{m[1]}-{m[2]}-{m[3]}"
+    if m := re.fullmatch(r"(\d{1,2})[/.](\d{1,2})[/.](\d{2,4})", t):          # day first, as sheets outside the US write it
+        try:
+            return date(_year(int(m[3])), int(m[2]), int(m[1])).isoformat()
+        except ValueError:
+            return None
     d, mo, y = _side(t)
     if d and mo and y:
         try:
@@ -214,9 +220,26 @@ def conditions(lines: list[str]) -> list[dict]:
             c = {"kind": "discount", "text": t, "min_nights": int(m[1]), "max_nights": None, "percent": float(m[2])}
         elif m := re.search(r"mark(?:ed)?\s*-?\s*up\s*(?:by\s*)?(\d+(?:\.\d+)?)\s*%", t, re.I):
             c = {"kind": "markup", "text": t, "percent": float(m[1])}
-        elif re.search(r"minimum length of stay|\bmlos\b|min(imum)? stay", t, re.I):
+        elif re.search(r"minimum length of stay|\bmlos\b|min(imum)?\.?\s*(stay|\d+\s*nights?|of\s*\d+\s*nights?)", t, re.I):
             m = re.search(r"[$₹€]\s*(\d+(?:\.\d+)?)", t)
-            c = {"kind": "min_stay", "text": t, "fee": float(m[1]) if m else None}
+            n = re.search(r"(\d+)\s*(?:nights?|nts)\b", t, re.I)
+            c = {"kind": "min_stay", "text": t, "fee": float(m[1]) if m else None, "min_nights": int(n[1]) if n else None}
+        elif m := re.search(r"(?:subject to|plus|\+|excl\w*|incl\w*)?\s*(\d+(?:\.\d+)?)\s*%\s*(?:vat|tax|taxes|service charge|municipality fee)"
+                            r"|(?:vat|tax|taxes|service charge|municipality fee)\s*(?:of|@|:)?\s*(\d+(?:\.\d+)?)\s*%", t, re.I):
+            c = {"kind": "tax", "text": t, "percent": float(m[1] or m[2]), "included": bool(re.search(r"\bincl", t, re.I)) and not re.search(r"\bexcl|not incl", t, re.I)}
+        elif re.search(r"tourism (dirham|fee|tax)|city tax", t, re.I):
+            m = re.search(r"(?:aed|usd|inr|eur|[$₹€])\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:aed|usd|inr|eur)", t, re.I)
+            c = {"kind": "city_tax", "text": t, "fee": float(m[1] or m[2]) if m else None, "per": "room night" if re.search(r"night", t, re.I) else None}
+        elif re.search(r"extra bed", t, re.I):
+            m = re.search(r"(?:aed|usd|inr|eur|[$₹€])\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:aed|usd|inr|eur)", t, re.I)
+            c = {"kind": "extra_bed", "text": t, "fee": float(m[1] or m[2]) if m else None}
+        elif re.search(r"child(ren)?|kids?|infant", t, re.I) and re.search(r"\d", t):
+            m = re.search(r"(?:under|below|up to|<)\s*(\d+)", t, re.I)
+            c = {"kind": "children", "text": t, "free_under": int(m[1]) if m and re.search(r"free|no charge|complimentary", t, re.I) else None,
+                 "age": int(m[1]) if m else None}
+        elif re.search(r"\bvalid(ity)?\b|rates? (?:apply|applicable)", t, re.I) and date_range(re.sub(r"(?i).*?\bvalid\w*\s*(from|for|:)?\s*", "", t)):
+            r = date_range(re.sub(r"(?i).*?\bvalid\w*\s*(from|for|:)?\s*", "", t))
+            c = {"kind": "validity", "text": t, "from": r[0], "to": r[1]}
         elif re.search(r"\bBW\b|booking window", t):
             r = date_range(re.sub(r"(?i).*?\b(BW|booking window)\b\s*:?\s*", "", t))
             c = {"kind": "booking_window", "text": t, "from": r[0] if r else None, "to": r[1] if r else None}

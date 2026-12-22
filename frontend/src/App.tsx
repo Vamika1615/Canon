@@ -1,4 +1,6 @@
-import { ChevronDown, Info } from "lucide-react";
+import { ChevronDown, Inbox, Info } from "lucide-react";
+import { ReviewDrawer, useReviewCount } from "@/components/ReviewDrawer";
+import TourImportPage from "@/pages/TourImportPage";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useApi } from "@/lib/api";
@@ -10,40 +12,35 @@ import HotelsPage from "@/pages/HotelsPage";
 import HotelDetailPage from "@/pages/HotelDetailPage";
 import SightseeingPage from "@/pages/SightseeingPage";
 import ThingsToDoPage from "@/pages/ThingsToDoPage";
-import { ApprovalsPage } from "@/pages/OpsPage";
 import SimulatorPage from "@/pages/SimulatorPage";
 import SuppliersPage from "@/pages/SuppliersPage";
 import LabelPage from "@/pages/LabelPage";
-import RemixStudioPage from "@/pages/RemixStudioPage";
-import GapsPage from "@/pages/GapsPage";
+import TripsPage from "@/pages/TripsPage";
 import ImportPage from "@/pages/ImportPage";
 import CatalogueHotelPage from "@/pages/CatalogueHotelPage";
 import ReviewPage from "@/pages/ReviewPage";
 import ResultsPage from "@/pages/ResultsPage";
+import { CityPicker } from "@/components/CityPicker";
+import { FindBox } from "@/components/FindBox";
+import { setCity } from "@/lib/useCity";
 import { Empty } from "@/components/States";
 
-/** Five places, one bar. Everything else sits under "More" so the demo path stays clean. */
+/** Three places on the bar; "More" holds Supplier reliability and Check matches (a side panel). Importing starts
+ *  from the home page (or the small button on Hotels / Sightseeing). */
 export const NAV = [
-  { to: "/import", label: "Import" },
-  { to: "/hotels", label: "Hotels", also: ["/catalogue/hotels"] },
-  { to: "/things-to-do", label: "Tours", also: [] },
-  { to: "/catalogue/review", label: "Review" },
-  { to: "/results", label: "Results" },
+  { to: "/hotels", label: "Hotels", also: ["/catalogue/hotels", "/import/hotels"] },
+  { to: "/things-to-do", label: "Sightseeing", also: ["/import/tours"] },
+  { to: "/trips", label: "Bundles", also: [] },
 ] as const;
 
 export const MORE = [
-  { to: "/sightseeing", label: "Tour listings by supplier" },
   { to: "/suppliers", label: "Supplier reliability" },
-  { to: "/remix", label: "Bundles" },
-  { to: "/remix/gaps", label: "New products" },
-  { to: "/bundles/approvals", label: "Bundle approvals" },
-  { to: "/simulator", label: "Business case" },
 ] as const;
 
 /** Old addresses keep working. */
 function OpsRedirect() {
   const loc = useLocation();
-  return <Navigate to={loc.search.includes("tab=twin") ? "/catalogue/review?tab=listings" : "/bundles/approvals"} replace />;
+  return <Navigate to={loc.search.includes("tab=twin") ? "/catalogue/review?tab=listings" : "/trips"} replace />;
 }
 
 /** Canon's mark: many lines folded into one. */
@@ -79,19 +76,19 @@ function DataBadge() {
   if (meta.status !== "ready") return null;
   const m = meta.data;
   return (
-    <Tip side="bottom" className="ml-auto" content={<div className="space-y-1">
-      <div><b>{m.city} · prices in {m.currency}</b></div>
+    <Tip side="bottom" content={<div className="space-y-1">
+      <div><b>{(m.cities ?? []).map((c) => c.name).join(" and ")} · prices in {m.currency}</b></div>
       {Object.entries(m.sources ?? {}).map(([k, v]) => <div key={k}><b className="capitalize">{k.replace("_", " ")}:</b> {v}</div>)}
       <div><b>LLM:</b> {m.mode.llm ? `on (${m.mode.llm_model})` : "off. Rules decide; anything uncertain goes to a person."}</div>
     </div>}>
       <span className="flex cursor-help items-center gap-1.5 rounded-full border border-paper-line px-3 py-1 text-xs font-medium text-ink-mute">
-        <Info className="h-3.5 w-3.5" />{m.city} · synthetic suppliers
+        <Info className="h-3.5 w-3.5" />Synthetic suppliers
       </span>
     </Tip>
   );
 }
 
-function MoreMenu() {
+function MoreMenu({ count, onCheck }: { count: number; onCheck: () => void }) {
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
@@ -100,13 +97,17 @@ function MoreMenu() {
     <div className="relative flex items-center" onMouseLeave={() => setOpen(false)}>
       <button onClick={() => setOpen(true)} onMouseEnter={() => setOpen(true)} aria-expanded={open}
         className={cn("flex items-center gap-1 px-3 py-2 text-[15px] font-medium transition-colors", here ? "text-ink" : "text-ink-mute hover:text-ink")}>
-        More<ChevronDown className="h-4 w-4" />
+        More{!!count && <span className="rounded-full bg-sun-500 px-1.5 text-[11px] font-bold leading-[18px] text-white">{count}</span>}<ChevronDown className="h-4 w-4" />
       </button>
       {open && (
         <div className="absolute left-0 top-full z-50 w-60 rounded-2xl border border-paper-line bg-paper p-1.5 shadow-lift">
           {MORE.map((m) => (
             <Link key={m.to} to={m.to} className="block rounded-xl px-3 py-2 text-sm text-ink-soft hover:bg-sand-100 hover:text-ink">{m.label}</Link>
           ))}
+          <button onClick={() => { setOpen(false); onCheck(); }} className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-ink-soft hover:bg-sand-100 hover:text-ink">
+            <span className="flex items-center gap-2"><Inbox className="h-4 w-4" />Check matches</span>
+            {!!count && <span className="rounded-full bg-sun-500 px-1.5 text-[11px] font-bold leading-[18px] text-white">{count}</span>}
+          </button>
         </div>
       )}
     </div>
@@ -115,14 +116,19 @@ function MoreMenu() {
 
 export default function App() {
   const loc = useLocation();
+  useEffect(() => { const c = new URLSearchParams(loc.search).get("city"); if (c) setCity(c); }, [loc.search]);
+  const [review, setReview] = useState(false);
+  const count = useReviewCount();
+  useEffect(() => { setReview(false); count.reload(); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex h-full flex-col">
       <header className="sticky top-0 z-40 border-b border-paper-line bg-paper/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-8 px-8">
+        <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-5 px-8">
           <NavLink to="/" className="flex items-center gap-2" title="Canon: one clean catalogue from every supplier sheet">
             <CanonMark className="h-6 w-6" />
             <span className="font-display text-[22px] font-semibold leading-none tracking-tight text-accent-700">Canon</span>
           </NavLink>
+          <CityPicker />
           <nav className="flex h-full items-stretch gap-1">
             {NAV.map((n) => {
               const on = loc.pathname === n.to || loc.pathname.startsWith(n.to + "/") || ("also" in n && n.also.some((p: string) => loc.pathname.startsWith(p)));
@@ -134,15 +140,21 @@ export default function App() {
                 </Link>
               );
             })}
-            <MoreMenu />
+            <MoreMenu count={count.n ?? 0} onCheck={() => { setReview(true); count.reload(); }} />
           </nav>
-          <DataBadge />
+          <div className="ml-auto flex items-center gap-3">
+            <FindBox />
+            <DataBadge />
+          </div>
         </div>
       </header>
+      {review && <ReviewDrawer onClose={() => { setReview(false); count.reload(); }} onChange={count.reload} />}
       <main className="flex-1">
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/import" element={<ImportPage />} />
+          <Route path="/import" element={<Navigate to="/import/hotels" replace />} />
+          <Route path="/import/hotels" element={<ImportPage />} />
+          <Route path="/import/tours" element={<TourImportPage />} />
           <Route path="/catalogue" element={<Navigate to="/hotels" replace />} />
           <Route path="/catalogue/hotels/:id" element={<CatalogueHotelPage />} />
           <Route path="/catalogue/review" element={<ReviewPage />} />
@@ -150,9 +162,10 @@ export default function App() {
           <Route path="/hotels/:id" element={<HotelDetailPage />} />
           <Route path="/sightseeing" element={<SightseeingPage />} />
           <Route path="/things-to-do" element={<ThingsToDoPage />} />
-          <Route path="/remix" element={<RemixStudioPage />} />
-          <Route path="/remix/gaps" element={<GapsPage />} />
-          <Route path="/bundles/approvals" element={<ApprovalsPage />} />
+          <Route path="/trips" element={<TripsPage />} />
+          <Route path="/remix" element={<Navigate to="/trips" replace />} />
+          <Route path="/remix/gaps" element={<Navigate to="/trips" replace />} />
+          <Route path="/bundles/approvals" element={<Navigate to="/trips" replace />} />
           <Route path="/suppliers" element={<SuppliersPage />} />
           <Route path="/simulator" element={<SimulatorPage />} />
           <Route path="/results" element={<ResultsPage />} />

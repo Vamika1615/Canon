@@ -24,7 +24,7 @@ export default function CatalogueHotelPage() {
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {h.sources.map((s) => (
-          <Link key={s.import_id + s.as_written} to={`/import?id=${s.import_id}`} className="rounded-full border border-paper-line bg-paper px-3 py-1 text-sm text-ink-soft hover:border-accent-500">
+          <Link key={s.import_id + s.as_written} to={`/import/hotels?id=${s.import_id}`} className="rounded-full border border-paper-line bg-paper px-3 py-1 text-sm text-ink-soft hover:border-accent-500">
             <b className="text-ink">{s.supplier}</b> · {s.file}{s.as_written !== h.name ? ` · as “${s.as_written}”` : ""}</Link>
         ))}
       </div>

@@ -12,7 +12,7 @@ import statistics
 from rapidfuzz import fuzz
 
 from samesame import config
-from samesame.matching.hotels import conflict
+from samesame.matching.hotels import conflict, needs_person
 from samesame.ranking.score import haversine_m
 
 SEPARATE_SITES_M = 300
@@ -23,7 +23,7 @@ def human_links() -> dict[frozenset, bool]:
     if config.LABELS_PATH.exists():
         for line in config.LABELS_PATH.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
-            if r.get("action") == "label" and r.get("left") and r.get("right"):
+            if r.get("action") == "label" and r.get("left") and r.get("right") and r.get("label") != "N":   # "not sure" teaches nothing
                 by_audit[r["audit_id"]] = (frozenset((r["left"], r["right"])), r["label"] == "S")
             elif r.get("action") == "undo":
                 by_audit.pop(r["audit_id"], None)
@@ -75,6 +75,9 @@ def cluster(P: list[dict], pairs: list[tuple[int, int]], p, auto: float, gray: f
             decisions.append((k, "human_different", None)); continue
         if reason:
             decisions.append((k, "blocked" if p[k] >= gray else "different", reason)); continue
+        look = needs_person(P[i], P[j]) if h is None and p[k] >= auto else None
+        if look:
+            decisions.append((k, "gray", "for a person: " + look)); continue
         if h is True or p[k] >= auto:
             ri, rj = find(i), find(j)
             if ri == rj:

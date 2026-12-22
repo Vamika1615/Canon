@@ -57,6 +57,29 @@ def _find(text, table):
     return None, None
 
 
+_WORD_N = {"one": 1, "two": 2, "three": 3, "four": 4, "single": 1, "double": 2, "triple": 3, "quad": 4, "quadruple": 4}
+
+
+def details(raw: str) -> dict:
+    """What a room name says beyond type, bed and view: who fits and smoking. Unstated stays None, never a guess.
+    "Family Room 2A+2C" -> adults 2, children 2, max 4; "Triple Room" -> max 3; "Deluxe King Non-Smoking" -> smoking False."""
+    t = re.sub(r"\s+", " ", raw.lower())
+    out = {"adults": None, "children": None, "max_occupancy": None, "smoking": None}
+    if m := re.search(r"(\d)\s*(?:a|ad|adt|adults?)\b\s*(?:\+|&|and|,)?\s*(\d)\s*(?:c|ch|chd|child(?:ren)?|kids?)\b", t):
+        out["adults"], out["children"] = int(m[1]), int(m[2])
+    elif m := re.search(r"(\d)\s*(?:a|ad|adt|adults?|pax|persons?|people|guests?)\b", t):
+        out["adults"] = int(m[1])
+    elif m := re.search(r"\b(triple|quad|quadruple)\b", t):
+        out["adults"] = _WORD_N[m[1]]
+    if out["adults"] is not None:
+        out["max_occupancy"] = out["adults"] + (out["children"] or 0)
+    if re.search(r"\bnon[\s-]?smok\w*|\bns\b|no smoking", t):
+        out["smoking"] = False
+    elif re.search(r"\bsmok\w*", t):
+        out["smoking"] = True
+    return out
+
+
 def parse(raw: str) -> dict:
     t = re.sub(r"[^a-z0-9 ]+", " ", raw.lower())
     t = re.sub(r"\s+", " ", t).strip()

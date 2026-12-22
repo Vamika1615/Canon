@@ -333,7 +333,10 @@ def remix(t: dict, s: Settings = Settings()) -> dict:
     found = search(t, s)
     if not found["assemblies"]:
         why = sorted(found["reasons"].items(), key=lambda kv: -kv[1])
-        return {**base, "status": "not_remixable", "reasons": [k for k, _ in why[:3]] or ["no parts"], "packaged": _pkg_out(pkg)}
+        rs = [k for k, _ in why[:3]] or ["no parts"]
+        return {**base, "status": "not_remixable", "reasons": rs, "packaged": _pkg_out(pkg), "options": [], "availability": "quoted",
+                "recommendation": {"verdict": "package" if pkg else "none",
+                                   "text": ("Sell the original package: it can't be rebuilt from parts (" if pkg else "No feasible bundle (") + "; ".join(rs[:2]) + ")."}}
 
     priced = []
     for a in found["assemblies"]:
@@ -345,7 +348,50 @@ def remix(t: dict, s: Settings = Settings()) -> dict:
     ready = [v for v in verdicts if v["status"] == "ready"]
     best = min(ready, key=lambda v: v["tbo_cost"]) if ready else verdicts[0]
     best["alternatives"] = len(priced)
+    best["options"] = options(ready)
+    best["recommendation"] = recommend(best, ready, pkg)
+    best["availability"] = "quoted"          # built from sheet/feed prices; not live-checked with the suppliers
     return best
+
+
+OBJECTIVES = (("cheapest", "Cheapest for the agent", lambda v: (v["sell"], -v["promise"])),
+              ("reliable", "Most reliable", lambda v: (-v["promise"], v["sell"])),
+              ("margin", "Best margin for TBO", lambda v: (-v["margin_inr"], v["sell"])))
+
+
+def options(ready: list[dict]) -> list[dict]:
+    """The best feasible bundle for each objective. Each is exact: every feasible assembly that passes the guardrails is
+    compared (the search space per package is small), so no solver heuristics are involved. One bundle can win several."""
+    out = []
+    for key, label, rank in OBJECTIVES:
+        if not ready:
+            break
+        v = min(ready, key=rank)
+        sig = tuple(p["component_id"] for p in v["parts"]) + (v["timeline"]["slot"],)
+        same = next((o for o in out if o["sig"] == sig), None)
+        if same:
+            same["wins"].append(label)
+            continue
+        out.append({"sig": sig, "objective": key, "label": label, "wins": [label], "sell": v["sell"], "agent_saving": v["agent_saving"],
+                    "agent_saving_inr": v["agent_saving_inr"], "margin": v["margin"], "margin_inr": v["margin_inr"], "promise": v["promise"],
+                    "slot": v["timeline"]["slot"], "door_to_door_h": v["timeline"]["door_to_door_h"], "cancel": v["cancel"],
+                    "suppliers": v["suppliers"], "parts": [{"leg": p["leg"], "supplier_id": p["supplier_id"], "title": p["title"],
+                                                             "start": p["start"], "end": p["end"]} for p in v["parts"]]})
+    for o in out:
+        o["sig"] = "|".join(map(str, o["sig"]))
+    return out
+
+
+def recommend(best: dict, ready: list[dict], pkg: dict | None) -> dict:
+    """Never force a bundle: say plainly when the supplier's own package is the better buy, or when nothing is feasible."""
+    if ready:
+        return {"verdict": "remix", "text": f"{len(ready)} bundle{'s' if len(ready) != 1 else ''} pass every guardrail; pick the trade-off you want."}
+    if pkg is not None and best.get("gap") is not None and best["gap"] <= 0:
+        return {"verdict": "package", "text": f"Sell the original package: it is cheaper on True Price than any rebuild ({pkg['title']})."}
+    if pkg is not None:
+        return {"verdict": "package", "text": "Sell the original package: no rebuild passes every guardrail ("
+                + "; ".join(best.get("reasons", [])[:2]) + ")."}
+    return {"verdict": "none", "text": "No feasible bundle: " + "; ".join(best.get("reasons", [])[:2])}
 
 
 def _parts_of(t: dict, a: dict, s: Settings) -> list[Part]:

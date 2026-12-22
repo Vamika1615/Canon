@@ -78,7 +78,7 @@ def drive_min(km: float) -> int:
 def meeting_point(att: dict) -> dict:
     if att["category"] in NO_STANDALONE_TICKET:            # day trips leave by coach from the mall
         name, lat, lng = city.COACH_BAY
-        return {"meeting_point_id": "mp-coach-bay", "name": name, "lat": lat, "lng": lng, "attraction_id": None, "shared": True}
+        return {"meeting_point_id": "mp-coach-bay" if city.ID == "dubai" else f"mp-coach-bay-{city.ID}", "name": name, "lat": lat, "lng": lng, "attraction_id": None, "shared": True}
     name, lat, lng = city.MEETING_POINTS.get(att["attraction_id"], (att["name"].split(" (")[0].split(",")[0], att["lat"], att["lng"]))
     return {"meeting_point_id": f"mp-{att['attraction_id']}", "name": name, "lat": lat, "lng": lng,
             "attraction_id": att["attraction_id"], "shared": att["category"] in SHARED_CATS}
@@ -112,7 +112,7 @@ def _ticket_title(att_name: str, suffix: str, sup: str, rng) -> str:
 
 def generate(attractions: list[dict], variants: list[dict], listings: list[dict], truth: list[dict], rng: np.random.Generator):
     att = {a["attraction_id"]: a for a in attractions}
-    cat = {a[0]: (a[4], a[6]) for a in activities.ATTRACTIONS}
+    cat = {a[0]: (a[4], a[6]) for a in activities.city_attractions()}
     price_of: dict[str, list[float]] = {}
     for l, t in zip(listings, truth):
         price_of.setdefault(t["variant_id"], []).append(l["price_pp"])
@@ -210,7 +210,8 @@ def airport(rng: np.random.Generator) -> tuple[dict, list[dict]]:
     Generated in their own pipeline stage after the booking log, so adding them doesn't move any earlier draw;
     their reliability comes from each supplier's fitted 'transfer' Promise (per supplier, not per route)."""
     name, lat, lng = city.AIRPORT_POINT
-    mp = {"meeting_point_id": "mp-dxb", "name": name, "lat": lat, "lng": lng, "attraction_id": None, "shared": True}
+    mp_id, code = f"mp-{city.AIRPORT_ZONE}", city.AIRPORT_CODE
+    mp = {"meeting_point_id": mp_id, "name": name, "lat": lat, "lng": lng, "attraction_id": None, "shared": True}
     out = []
     for zid, zname, zlat, zlng in city.ZONES:
         if zid == city.AIRPORT_ZONE:
@@ -218,12 +219,12 @@ def airport(rng: np.random.Generator) -> tuple[dict, list[dict]]:
         km = road_km(zlat, zlng, lat, lng)
         drive = drive_min(km)
         for direction in ("from", "to"):
-            route = f"DXB airport → {zname} hotels" if direction == "from" else f"{zname} hotels → DXB airport"
+            route = f"{code} airport → {zname} hotels" if direction == "from" else f"{zname} hotels → {code} airport"
             for sup in _pick_suppliers(rng, TRANSFER_SHARE, 2, 3):
                 for vname, seats, vmult in VEHICLES:
                     ok = _bundleable(rng, sup)
-                    out.append({"component_id": _new_id(f"{sup}:X", f"mp-dxb|{zid}|{direction}|private|{vname}|{sup}"), "supplier_id": sup,
-                                "role": "transfer", "attraction_id": None, "meeting_point_id": "mp-dxb",
+                    out.append({"component_id": _new_id(f"{sup}:X", f"{mp_id}|{zid}|{direction}|private|{vname}|{sup}"), "supplier_id": sup,
+                                "role": "transfer", "attraction_id": None, "meeting_point_id": mp_id,
                                 "title": f"Private airport transfer, {route} ({vname}, up to {seats})", "description": "",
                                 "price": round((PRIVATE_BASE + PRIVATE_KM * km) * vmult * TRANSFER_NET[sup] * float(np.exp(rng.normal(0, 0.06))), -1),
                                 "price_unit": "per vehicle", "max_pax": seats, "mode": "private", "vehicle": vname, "zone_id": zid,

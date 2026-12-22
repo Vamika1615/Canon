@@ -65,6 +65,7 @@ def _has_pickup(v):
 
 
 def generate(attractions: list[dict], variants: list[dict], listings: list[dict], truth: list[dict], rng: np.random.Generator) -> list[dict]:
+    """Sessions for the active city: pass that city's attractions, variants and listings only."""
     att = {a["attraction_id"]: a for a in attractions}
     lst = {l["listing_id"]: l for l in listings}
     members: dict[str, list[dict]] = {}
@@ -73,7 +74,8 @@ def generate(attractions: list[dict], variants: list[dict], listings: list[dict]
     vs = [v for v in variants if members.get(v["variant_id"])]
     price = np.array([min(m["price_pp"] for m in members[v["variant_id"]]) for v in vs])
     rating = np.array([np.average([m["rating"] for m in members[v["variant_id"]]], weights=[m["reviews"] for m in members[v["variant_id"]]]) for v in vs])
-    fame = np.array([FAME.get(v["attraction_id"], 0.4) for v in vs])
+    fame_of = city.FAME or FAME
+    fame = np.array([fame_of.get(v["attraction_id"], 0.4) for v in vs])
     hours = np.array([v["hours"] or 3 for v in vs])
     premium = np.array([_is_premium(v) for v in vs], dtype=float)
     evening = np.array([_is_evening(v) for v in vs], dtype=float)
@@ -89,15 +91,17 @@ def generate(attractions: list[dict], variants: list[dict], listings: list[dict]
     base = 3.2 * fame + 0.8 * (rating - 4.4)
     taste = {}
     for party, t in PARTY_TASTE.items():
+        t = {**t, **(city.TASTE or {}).get(party, {})}        # the city's own likes / dislikes, same sensitivities
         like = np.array([1.0 if v["attraction_id"] in t["likes"] else -1.0 if v["attraction_id"] in t["dislikes"] else 0.0 for v in vs])
         taste[party] = (base + 1.1 * like - 0.7 * t["price"] * np.log(price / 2000) - 0.6 * upgrade + t["long_day"] * (hours > 6)
                         + t["pickup"] * pickup + t["premium"] * premium + t["evening"] * evening)
 
     markets, mw = [m for m, _ in MARKETS], np.array([x for _, x in MARKETS])
     zones = [z for z, *_ in city.ZONES]
-    zw = np.array([0.30, 0.20, 0.20, 0.15, 0.10, 0.05])
+    zw = np.array([0.30, 0.20, 0.20, 0.15, 0.10, 0.05][:len(zones)])
+    prefix = "ds-" if city.ID == "dubai" else f"ds-{city.ID[:2]}-"
     rows = []
-    for i in range(N_SESSIONS):
+    for i in range(city.N_SESSIONS):
         market = markets[int(rng.choice(len(markets), p=mw / mw.sum()))]
         mix = np.array(PARTY_MIX.get(market, PARTY_MIX["default"]))
         party = PARTIES[int(rng.choice(4, p=mix))]
@@ -111,6 +115,6 @@ def generate(attractions: list[dict], variants: list[dict], listings: list[dict]
             pr = np.array([m["price_pp"] for m in ms])
             w = np.exp(-(pr - pr.min()) / max(pr.min() * 0.05, 1))      # agents mostly take the cheapest supplier of that product
             booked = ms[int(rng.choice(len(ms), p=w / w.sum()))]["listing_id"]
-        rows.append({"session_id": f"ds-{i:05d}", "ts": ANCHOR - timedelta(days=int(rng.integers(0, DAYS))), "source_market": market,
+        rows.append({"session_id": f"{prefix}{i:05d}", "ts": ANCHOR - timedelta(days=int(rng.integers(0, DAYS))), "source_market": market,
                      "party": party, "zone": zone, "booked_listing_id": booked})
     return rows

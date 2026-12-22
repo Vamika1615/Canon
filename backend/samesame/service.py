@@ -16,6 +16,7 @@ from functools import lru_cache
 
 import polars as pl
 from rapidfuzz import fuzz
+from rapidfuzz.utils import default_process
 
 from samesame import city, config, store
 from samesame.booking import sandbox
@@ -34,8 +35,16 @@ NAME_TO_ID = {v: k for k, v in SUPPLIERS.items()}
 LEAD_DAYS = 21
 CHECKIN = date.today() + timedelta(days=LEAD_DAYS)
 RADIUS_M = city.DEMO_RADIUS_M           # a 6-7 minute walk
-PARAMS = SearchParams(city=city.NAME, area=city.DEMO_AREA[0], area_lat=city.DEMO_AREA[1], area_lng=city.DEMO_AREA[2], checkin=CHECKIN,
-                      nights=3, adults=2, children=0, star_min=4, needs=["breakfast"], source_market="IN")
+
+
+def params_for(cid: str = city.ID) -> SearchParams:
+    """The agent's search in a city: 4★+ within a short walk of the city's demo area, 2 adults, 3 nights, breakfast."""
+    c = city.profile(cid)
+    return SearchParams(city=c.NAME, area=c.DEMO_AREA[0], area_lat=c.DEMO_AREA[1], area_lng=c.DEMO_AREA[2], checkin=CHECKIN,
+                        nights=3, adults=2, children=0, star_min=4, needs=["breakfast"], source_market="IN")
+
+
+PARAMS = params_for()
 CANCEL_RANK = lambda d: 0 if d is None else 100 - d  # noqa: E731  more days of free cancellation = more flexible
 
 
@@ -170,14 +179,16 @@ def golden(hid: str) -> dict:
     # display name: the trust-weighted medoid of the supplier names (a typo or a dropped branch number loses the vote)
     clean = [re.sub(r"\s*\(SHA\+\)", "", l["name"]) for l in ls]
     cand = [c for c in clean if not c.isupper()] or [c.title() for c in clean]
-    cand = [c for c in cand if not re.search(rf"\b(HTL|{city.CITY_ABBR}|RESI|STES|APTS)\b", c)] or cand
+    abbrs = "|".join(c.CITY_ABBR for c in city.all_cities())
+    cand = [c for c in cand if not re.search(rf"\b(HTL|{abbrs}|RESI|STES|APTS)\b", c)] or cand
     name = max(cand, key=lambda c: sum(trust()[l["supplier_id"]] * fuzz.token_sort_ratio(norm(c), norm(o)) for l, o in zip(ls, clean)))
     lat_m, lng_m = statistics.median(l["lat"] for l in ls), statistics.median(l["lng"] for l in ls)
     near = [l for l in ls if rk.haversine_m(lat_m, lng_m, l["lat"], l["lng"]) < 400] or ls
     lat, lng = statistics.median(l["lat"] for l in near), statistics.median(l["lng"] for l in near)
     star = _vote(pairs("star"))
     phone_val = _vote(pairs("phone"), key=_digits)
-    phone = next((l["phone"] for l in ls if l["phone"] and l["phone"].startswith(f"+{city.COUNTRY_CODE} ") and _digits(l["phone"]) == _digits(phone_val)), phone_val)
+    cc = city.profile(city.of_point(lat, lng)).COUNTRY_CODE
+    phone = next((l["phone"] for l in ls if l["phone"] and l["phone"].startswith(f"+{cc} ") and _digits(l["phone"]) == _digits(phone_val)), phone_val)
     address = next((l["address"] for l in ls if l["postcode"]), ls[0]["address"])
     checkin = _vote(pairs("checkin_time"))
     amen_sources = {}
@@ -248,9 +259,12 @@ def _bookable(o) -> sandbox.BookableOffer:
 
 
 @lru_cache
-def priced_offers(hid: str) -> list[Offer]:
+def priced_offers(hid: str, room_id: str | None = None) -> list[Offer]:
+    """Every supplier's offer for one room (the like-for-like entry room unless room_id is given), with True Price."""
     s = store.get()
-    room = entry_room(hid)
+    room = entry_room(hid) if room_id is None else next((r for r in s.rooms_of[hid] if r["room_id"] == room_id), None)
+    if room is None:
+        raise KeyError(room_id)
     pool = [_bookable(o) for o in s.offers_of[hid]]
     out = []
     for o in (o for o in s.offers_of[hid] if o["room_id"] == room["room_id"]):
@@ -314,21 +328,31 @@ def _has_kw(text: str, kws) -> bool:
     return any(k in t for k in kws)
 
 
-def candidates() -> list[str]:
+@lru_cache
+def city_of(hid: str) -> str:
+    g = golden(hid)
+    return city.of_point(g["lat"], g["lng"])
+
+
+@lru_cache
+def candidates(cid: str = city.ID) -> list[str]:
+    """The hotels the agent's search returns in a city (params_for)."""
     s = store.get()
+    P, radius = params_for(cid), city.profile(cid).DEMO_RADIUS_M
     out = []
     for hid in s.listings_of:
         g = golden(hid)
-        if (rk.haversine_m(PARAMS.area_lat, PARAMS.area_lng, g["lat"], g["lng"]) <= RADIUS_M and (g["star"] or 0) >= (PARAMS.star_min or 0)
+        if (rk.haversine_m(P.area_lat, P.area_lng, g["lat"], g["lng"]) <= radius and (g["star"] or 0) >= (P.star_min or 0)
                 and s.offers_of.get(hid)):
             out.append(hid)
     return sorted(out)
 
 
 @lru_cache
-def hotel_search() -> HotelSearch:
+def hotel_search(cid: str = city.ID) -> HotelSearch:
     s = store.get()
-    hids = candidates()
+    PARAMS = params_for(cid)
+    hids = candidates(cid)
     looks = _lookalikes(hids)
     offers = {h: priced_offers(h) for h in hids}
     best = {h: min(v, key=lambda o: o.true_price.total) for h, v in offers.items()}
@@ -433,12 +457,17 @@ def hotel_detail(hid: str) -> HotelDetail:
                     "confidence": s.supplier_rooms[x]["confidence"], "note": s.supplier_rooms[x]["note"]}
                    for x in sorted(offers_by_room.get(r["room_id"], []))]
         if members:
-            rooms.append(CanonicalRoom(room_id=r["room_id"], name=r["name"], members=members,
+            prices = [_bookable(o).price for o in s.offers_of.get(hid, []) if o["room_id"] == r["room_id"]]
+            rooms.append(CanonicalRoom(room_id=r["room_id"], name=r["name"], members=members, offer_count=len(prices),
+                                       price_from=min(prices) if prices else None,
                                        attrs={"tier": r["tier"], "bed": r["bed"], "view": r["view"] or "—", "max_occupancy": str(r["max_occupancy"])}))
-    looks = _lookalikes(candidates()) if hid in candidates() else {}
+    cid = city_of(hid)
+    looks = _lookalikes(candidates(cid)) if hid in candidates(cid) else {}
     return HotelDetail(cluster_id=hid, name=g["name"], facts=facts, hero=_img(gi[0]["path"]) if gi else None,
                        images=[_img(im["path"]) for im in gi[:8]], rooms=rooms,
-                       offers=sorted(priced_offers(hid), key=lambda o: o.sticker_rank), params=PARAMS,
+                       offers=sorted(priced_offers(hid), key=lambda o: o.sticker_rank),
+                       all_offers=sorted((o for r in rooms for o in priced_offers(hid, r.room_id)), key=lambda o: (o.price, o.offer_id)),
+                       params=params_for(cid),
                        enrichment=enrich, lookalike=looks.get(hid), reference=osm_link(hid))
 
 
@@ -506,7 +535,11 @@ def _refund_days(cancel: str | None):
 def find_attraction(q: str) -> str:
     s = store.get()
     ql = q.lower().strip()
-    return max(s.attractions, key=lambda a: (fuzz.partial_ratio(ql, s.attractions[a]["name"].lower()), a == city.DEFAULT_ATTRACTION))
+    # whole words count as well as overlap, so "dhow cruise" is the Dhow Dinner Cruise and not the Seine River Cruise
+    def score(a):
+        n = s.attractions[a]["name"].lower()
+        return (max(fuzz.partial_ratio(ql, n), fuzz.token_set_ratio(ql, n, processor=default_process)), a == city.DEFAULT_ATTRACTION)
+    return max(s.attractions, key=score)
 
 
 def activity_search(q: str) -> ActivitySearch:

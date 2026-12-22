@@ -6,9 +6,11 @@ from functools import lru_cache
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from typing import Optional
+
 from pydantic import BaseModel
 
-from samesame import city, config, images, placeholders, review, service, store
+from samesame import city, config, find, images, placeholders, review, service, store
 from samesame.catalogue import export as cat_export
 from samesame.catalogue import imports as cat_imports
 from samesame.catalogue import view as catalogue
@@ -20,8 +22,9 @@ from samesame.remix import book as remix_book
 from samesame.remix import business as remix_business
 from samesame.remix import gaps as remix_gaps
 from samesame.remix import trip as remix_trip
+from samesame.remix import full_trip
 from samesame.remix import service as remix
-from samesame.schemas import (ActivitySearch, DiscoverResult, BookResponse, BookStats, HotelDetail, HotelSearch, Meta, SheetHotel, Mode, ReviewAck, ReviewItem,
+from samesame.schemas import (Offer, ActivitySearch, DiscoverProduct, DiscoverResult, BookResponse, BookStats, HotelDetail, HotelSearch, Meta, SheetHotel, Mode, ReviewAck, ReviewItem,
                               ReviewLabel, SimParams, SimResult, SupplierRow)
 
 app = FastAPI(title="Remix", version="0.1.0")
@@ -37,12 +40,24 @@ def _warm_remix():
         remix_trip.build()
         remix_trip.demo_seed()
         sheets.warm()
+        threading.Thread(target=find.warm, daemon=True).start()                # sight embeddings for the Find box
         threading.Thread(target=catalogue.summary, daemon=True).start()      # names of every catalogue hotel, once
 
 
 @lru_cache
-def _basemap() -> dict:
-    return json.loads((config.RAW_OSM / "basemap.geojson").read_text(encoding="utf-8"))
+def _basemap(cid: str = city.ID) -> dict:
+    return json.loads((config.raw_osm(cid) / "basemap.geojson").read_text(encoding="utf-8"))
+
+
+def _city(cid: str | None) -> str:
+    """The city a request is about (?city=dubai / paris); the home city when it doesn't say."""
+    cid = (cid or city.ID).lower()
+    if cid not in city.CITY_IDS:
+        raise HTTPException(400, f"city must be one of {list(city.CITY_IDS)}")
+    return cid
+
+
+city_of_sheet_hotel = catalogue.city_of_sheet_hotel
 
 
 @lru_cache
@@ -72,8 +87,11 @@ SOURCES = {"hotels": "6 synthetic supplier feeds over 300 real OSM hotels",
 def meta():
     manifest = config.BUILD / "manifest.json"
     build = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
+    cities = [{"id": c.ID, "name": c.NAME, "country": c.COUNTRY, "airport": c.AIRPORT_CODE, "area": c.DEMO_AREA[0],
+               "demo_zone": c.DEMO_ZONE, "zones": [{"id": z[0], "name": z[1]} for z in c.ZONES if z[0] != c.AIRPORT_ZONE]}
+              for c in city.all_cities()]
     return Meta(mode=Mode(**{**config.mode(), "data": DATA_SOURCE}), city=config.CITY, currency=config.CURRENCY, build=build,
-                sources=SOURCES,
+                sources=SOURCES, cities=cities,
                 demo={"book_offers": service.demo_basket(), "book_seed": service.DEMO_SEED, "golden_hotel": service.demo_hotel(),
                       "book_seed_note": "Seed 1 is the first seed tried; it happens to show a failover. Press Fresh seed for new draws, or Run 1,000× for the distribution.",
                       "remix_variant": remix.demo_variant(), "remix_seed": remix.demo_seed(), "trip_seed": remix_trip.demo_seed(),
@@ -89,6 +107,44 @@ def _remix_settings(zone=None, agent_share=None, min_saving=None, min_margin=Non
 def remix_overview(zone: str | None = None, agent_share: float | None = None, min_saving: float | None = None, min_margin: float | None = None,
                    min_promise: float | None = None, buffer_min: int | None = None, preset: str | None = None):
     return remix.overview(_remix_settings(zone, agent_share, min_saving, min_margin, min_promise, buffer_min, preset))
+
+
+@app.get("/api/trips/hotels")
+def trip_hotels(city: str | None = None):
+    return full_trip.hotels(_city(city))
+
+
+@app.get("/api/trips/plan")
+def trip_plan(hotel: str, nights: int = 3, party: str = "family", market: str = "IN", add: str = "", drop: str = ""):
+    """A full trip: hotel, airport cars, the must-do activities for this party and a car for every leg, priced as one."""
+    split = lambda x: tuple(a for a in x.split(",") if a)  # noqa: E731
+    try:
+        return full_trip.plan(hotel, nights, party, market, split(add), split(drop))
+    except KeyError:
+        raise HTTPException(404, "unknown hotel")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+class TripDecision(BaseModel):
+    hotel: str
+    nights: int = 3
+    party: str = "family"
+    market: str = "IN"
+    add: str = ""
+    drop: str = ""
+    decision: str
+
+
+@app.post("/api/trips/decide")
+def trip_decide(req: TripDecision):
+    split = lambda x: tuple(a for a in x.split(",") if a)  # noqa: E731
+    try:
+        return full_trip.decide(req.hotel, req.nights, req.party, req.market, split(req.add), split(req.drop), req.decision)
+    except KeyError:
+        raise HTTPException(404, "unknown hotel")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.get("/api/trip")
@@ -171,7 +227,18 @@ def remix_book_stats(variant_id: str, runs: int = 1000):
 
 # ------------------------------------------------------------------ Catalogue: past inventory + supplier-sheet imports
 def _resolve_new(data: bytes, filename: str):
-    return sheets.ingest(data, filename, catalogue.for_matching())
+    try:
+        return sheets.ingest(data, filename, catalogue.for_matching())
+    except sheets.SheetError:
+        from samesame.ingest import layouts, tours
+        try:
+            rows = layouts.read_tables(data, filename)[0][1][:12]
+        except Exception:
+            rows = []
+        if any(tours.looks_like_tours(r) for r in rows):
+            raise sheets.SheetError("This looks like a sightseeing sheet (tour names, no hotels or rooms). "
+                                    "Use Import sightseeing sheet instead.")
+        raise
 
 
 def _import_or_404(fn, *a):
@@ -187,8 +254,8 @@ def catalogue_summary():
 
 
 @app.get("/api/catalogue/hotels")
-def catalogue_hotels(q: str | None = None, source: str | None = None):
-    return catalogue.hotels(q, source)
+def catalogue_hotels(q: str | None = None, source: str | None = None, city: str | None = None):
+    return catalogue.hotels(q, source, _city(city) if city else None)
 
 
 @app.get("/api/catalogue/hotels/{hotel_id}")
@@ -202,6 +269,101 @@ def catalogue_hotel(hotel_id: str):
 @app.get("/api/catalogue/pending")
 def catalogue_pending():
     return catalogue.pending()
+
+
+# ------------------------------------------------------------------ sightseeing sheets (kept apart from hotel sheets)
+from samesame.catalogue import tour_imports  # noqa: E402
+
+KITE = config.ROOT / "example_sheets" / "Kite_Tours_Dubai_sightseeing_2027_SYNTHETIC.csv"
+
+
+@app.get("/api/tour-imports")
+def tour_imports_list():
+    return tour_imports.listing()
+
+
+@app.post("/api/tour-imports")
+async def tour_imports_create(file: UploadFile = File(...), supplier: str | None = Form(None)):
+    data = await file.read()
+    if len(data) > 15_000_000:
+        raise HTTPException(413, "Sheets up to 15 MB, please.")
+    try:
+        m, created = tour_imports.create(data, file.filename or "tours.csv", supplier)
+    except sheets.SheetError as e:
+        raise HTTPException(400, str(e))
+    return {"created": created, "import": tour_imports.view(m["id"])}
+
+
+@app.post("/api/tour-imports/samples/kite")
+def tour_imports_sample():
+    m, created = tour_imports.create(KITE.read_bytes(), KITE.name, "Kite Tours")
+    return {"created": created, "import": tour_imports.view(m["id"])}
+
+
+@app.get("/api/tour-imports/pending")
+def tour_imports_pending():
+    return tour_imports.pending()
+
+
+@app.post("/api/tour-imports/decisions/undo/{audit_id}")
+def tour_imports_undo(audit_id: str):
+    return _import_or_404(tour_imports.undo, audit_id)
+
+
+@app.get("/api/tour-imports/{import_id}")
+def tour_imports_get(import_id: str):
+    return _import_or_404(tour_imports.view, import_id)
+
+
+@app.get("/api/tour-imports/{import_id}/source")
+def tour_imports_source(import_id: str):
+    data, filename = _import_or_404(cat_imports.source, import_id)
+    return Response(data, media_type="application/octet-stream", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+class TourDecision(BaseModel):
+    row_id: str
+    value: str                          # a product id, or "new"
+
+
+@app.post("/api/tour-imports/{import_id}/decide")
+def tour_imports_decide(import_id: str, d: TourDecision):
+    _import_or_404(tour_imports.decide, import_id, d.row_id, d.value)
+    return tour_imports.view(import_id)
+
+
+@app.post("/api/tour-imports/{import_id}/{action}")
+def tour_imports_action(import_id: str, action: str):
+    _import_or_404(tour_imports.view, import_id)
+    if action in ("apply", "remove", "restore"):
+        _import_or_404(cat_imports.set_status, import_id, {"apply": "applied", "remove": "removed", "restore": "draft"}[action])
+    elif action == "recheck":
+        try:
+            _import_or_404(tour_imports.recheck, import_id)
+        except sheets.SheetError as e:
+            raise HTTPException(400, str(e))
+    else:
+        raise HTTPException(404, "Unknown action.")
+    return tour_imports.view(import_id)
+
+
+@app.post("/api/import")
+async def import_any(file: UploadFile = File(...), supplier: str | None = Form(None)):
+    """One door for every supplier sheet: works out whether it's a hotel or a sightseeing sheet, then imports it."""
+    data = await file.read()
+    if len(data) > 15_000_000:
+        raise HTTPException(413, "Sheets up to 15 MB, please.")
+    name = file.filename or "sheet.csv"
+    from samesame.ingest.tours import sheet_kind
+    kind = sheet_kind(data, name)
+    try:
+        if kind == "tours":
+            m, created = tour_imports.create(data, name, supplier)
+        else:
+            m, created = cat_imports.create(data, name, supplier, _resolve_new)
+    except sheets.SheetError as e:
+        raise HTTPException(400, str(e))
+    return {"kind": kind, "created": created, "id": m["id"]}
 
 
 @app.get("/api/imports")
@@ -242,6 +404,28 @@ def imports_decisions():
 @app.post("/api/imports/decisions/undo/{audit_id}")
 def imports_undo(audit_id: str):
     return _import_or_404(cat_imports.undo, audit_id)
+
+
+class ColumnAnswer(BaseModel):
+    header: str
+    field: Optional[str] = None          # None: this column is nothing we use
+
+
+@app.get("/api/imports/columns")
+def imports_columns():
+    """The fields a column can be, and what people taught so far."""
+    from samesame.ingest import columns
+    return {"fields": list(columns.SPELLINGS), "memory": columns.memory()}
+
+
+@app.post("/api/imports/columns")
+def imports_column_answer(a: ColumnAnswer):
+    """A person says what a column is. Remembered for every later sheet (any supplier)."""
+    from samesame.ingest import columns
+    try:
+        return {"memory": columns.remember(a.header, a.field)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.get("/api/imports/{import_id}")
@@ -336,10 +520,11 @@ async def sheets_ingest(file: UploadFile = File(...)):
 
 
 @app.get("/api/hotels/search", response_model=HotelSearch)
-def hotels_search():
-    """The agent's search, with the catalogue's supplier-sheet imports folded in: matched sheets badge their
-    hotel's card; hotels only a sheet knows about are listed after the ranked ones (no offers to rank them on)."""
-    res = service.hotel_search().model_copy(deep=True)
+def hotels_search(city: str | None = None):
+    """The agent's search in one city, with the catalogue's supplier-sheet imports folded in: matched sheets badge
+    their hotel's card; hotels only a sheet knows about are listed after the ranked ones (no offers to rank them on)."""
+    cid = _city(city)
+    res = service.hotel_search(cid).model_copy(deep=True)
     st = catalogue.state()
     for card in res.samesame:
         sheets_here = st["attached"].get(card.cluster_id, [])
@@ -347,6 +532,8 @@ def hotels_search():
         card.sheet_rates = sum(len(x["rates"]) for x in sheets_here)
     added = []
     for h in st["imported"].values():
+        if city_of_sheet_hotel(h) != cid:
+            continue
         prices = [(r["price"], r.get("currency")) for r in h["rates"] if r.get("price") is not None]
         low = min(prices, key=lambda p: p[0]) if prices else (None, None)
         added.append(SheetHotel(id=h["id"], name=h["name"], star=h["star"], address=h["address"],
@@ -354,6 +541,17 @@ def hotels_search():
                                 from_rate=low[0], currency=low[1]))
     res.from_sheets = sorted(added, key=lambda h: h.name.lower())
     return res
+
+
+@app.get("/api/hotels/{cluster_id}/rooms/{room_id}/offers", response_model=list[Offer])
+def room_offers(cluster_id: str, room_id: str):
+    """Every supplier's offer for one room of a hotel, with True Price."""
+    try:
+        if cluster_id == "demo":
+            cluster_id = service.demo_hotel()
+        return service.priced_offers(cluster_id, room_id)
+    except KeyError:
+        raise HTTPException(404, "unknown hotel or room")
 
 
 @app.get("/api/hotels/{cluster_id}", response_model=HotelDetail)
@@ -397,12 +595,47 @@ def activities(q: str = city.DEMO_QUERIES[0][0]):
 
 
 @app.get("/api/discover", response_model=DiscoverResult)
-def things_to_do(market: str = "IN", party: str = "family", zone: str = city.DEMO_ZONE, sort: str = "canon"):
-    """Every sightseeing product in the city, ranked for one client by the learned model (discover/)."""
+def things_to_do(market: str = "IN", party: str = "family", zone: str | None = None, sort: str = "canon", city: str | None = None):
+    """Every sightseeing product in a city, ranked for one client by the learned model (discover/). A zone names its city."""
     try:
-        return discover.things_to_do(market, party, zone, sort)
+        return discover.things_to_do(market, party, zone, sort, _city(city) if city else None)
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@app.get("/api/discover/{product_id}", response_model=DiscoverProduct)
+def tour_product(product_id: str):
+    """One tour product: every supplier listing Canon merged into it."""
+    try:
+        return discover.product(product_id)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+# What decides what lands in "Check matches": the hotel matcher's thresholds and its strongest signals, in plain words.
+SIGNAL_WORDS = {"core_jaccard": "Distinctive words in the name", "name_partial": "One name contained in the other",
+                "phone_match": "Same phone number", "dist_log": "Distance apart", "addr_sort": "Address wording",
+                "star_delta": "Star rating", "name_set": "Same name words", "checkin_eq": "Same check-in time",
+                "name_sort": "Name in any order", "emb_cos": "Description meaning (text embedding)",
+                "amen_jaccard": "Shared amenities", "img_min_ham": "Look-alike photos", "same_supplier": "Same supplier",
+                "family_match": "Same hotel brand", "short_code": "Supplier short codes"}
+
+
+@app.get("/api/find")
+def find_anything(q: str = ""):
+    """One search box: cities, hotels and sights in every city, and a trip described in plain words (find.py; no LLM)."""
+    return find.find(q[:200])
+
+
+@app.get("/api/review/model")
+def review_model():
+    m = store.get().matcher
+    imp = sorted(((k, v) for k, v in m["importance"].items() if v > 0), key=lambda kv: -kv[1])
+    total = sum(v for _, v in imp) or 1
+    return {"model": "LightGBM classifier on pairs of supplier listings", "auto_merge": m["auto_merge"], "gray_low": m["gray_low"],
+            "precision_at_auto": m["val_precision_at_auto"], "recall_at_auto": m["val_recall_at_auto"], "scoring": m["scoring"],
+            "pairs": m["candidate_pairs"], "decisions": m["decisions"],
+            "signals": [{"key": k, "label": SIGNAL_WORDS.get(k, k.replace("_", " ")), "share": round(v / total, 4)} for k, v in imp[:6]]}
 
 
 @app.get("/api/review/queue", response_model=list[ReviewItem])
@@ -455,8 +688,8 @@ def img(kind: str, key: str):
 
 
 @app.get("/api/basemap")
-def basemap():
-    return _basemap()
+def basemap(city: str | None = None):
+    return _basemap(_city(city))
 
 
 @app.get("/api/base/hotels")

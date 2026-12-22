@@ -1,4 +1,5 @@
-"""Everything that is specific to the city the demo runs in, in one place: Dubai, United Arab Emirates.
+"""Everything that is specific to a city, in one place. This module is Dubai, United Arab Emirates (the home city);
+other cities live in samesame/cities/<id>.py with the same names, and the registry at the bottom switches between them.
 
 Dubai because it is where TBO is headquartered and one of the top destinations Indian agents sell
 (see PROGRESS.md). The persona is unchanged: Meera, a travel agent in Surat, prices in INR.
@@ -73,3 +74,87 @@ MEETING_POINTS = {"burj-khalifa": ("Dubai Mall, At the Top entrance", 25.1975, 5
                   "dubai-fountain": ("Dubai Mall, Fountain boardwalk", 25.1959, 55.2758)}
 COACH_BAY = ("Dubai Mall coach bay", 25.1990, 55.2790)   # where "meet at Dubai Mall" day trips leave from
 AIRPORT_POINT = ("DXB Terminal 3 arrivals", 25.2490, 55.3530)
+
+# ------------------------------------------------------------------ the city registry
+ID = "dubai"
+AIRPORT_CODE = "DXB"
+CURRENCY_LOCAL = "AED"
+GOLDEN = True                  # the brief's golden-case offers live in this city's DEMO_HOTEL_NAME
+TARGET_HOTELS = 300            # how many OSM hotels curation keeps
+ATTRACTIONS = None             # None: data/activities.py's list (Dubai's own); other cities bring their own
+FAME = None                    # None: data/discovery_log.py's (Dubai's)
+TASTE = None
+N_SESSIONS = 16_000            # browsing sessions in the discovery log
+N_ATTEMPTS = 24_000            # hotel / activity booking attempts in the booking log
+
+import contextlib as _contextlib       # noqa: E402  (stdlib only: scripts/pull_osm.py imports this before the venv exists)
+import importlib as _importlib         # noqa: E402
+import math as _math                   # noqa: E402
+import re as _re                       # noqa: E402
+from types import SimpleNamespace as _NS   # noqa: E402
+
+CITY_IDS = ("dubai", "paris")
+_PROFILES = {"dubai": _NS(**{k: v for k, v in globals().items() if k.isupper() and k[0] != "_" and k != "CITY_IDS"})}
+
+
+def profile(cid: str) -> _NS:
+    """A city's constants, whichever city is active."""
+    if cid not in _PROFILES:
+        if cid not in CITY_IDS:
+            raise KeyError(f"unknown city {cid!r}")
+        m = _importlib.import_module(f"samesame.cities.{cid}")
+        _PROFILES[cid] = _NS(**{k: getattr(m, k) for k in dir(m) if k.isupper()})
+        missing = set(vars(_PROFILES["dubai"])) - set(vars(_PROFILES[cid]))
+        assert not missing, f"city {cid} is missing {sorted(missing)}"
+    return _PROFILES[cid]
+
+
+@_contextlib.contextmanager
+def use(cid: str):
+    """Make another city this module's constants for a while (the data pipeline builds one city at a time).
+    Not for request handlers: they read profile(cid) explicitly."""
+    g = globals()
+    saved = {k: v for k, v in g.items() if k.isupper() and k[0] != "_" and k != "CITY_IDS"}
+    g.update(vars(profile(cid)))
+    try:
+        yield profile(cid)
+    finally:
+        for k in [k for k in g if k.isupper() and k[0] != "_" and k != "CITY_IDS"]:
+            del g[k]
+        g.update(saved)
+
+
+def all_cities() -> list[_NS]:
+    return [profile(c) for c in CITY_IDS]
+
+
+def all_zones() -> list[tuple]:
+    """Every city's zones: (zone_id, name, lat, lng, city_id)."""
+    return [(*z, c.ID) for c in all_cities() for z in c.ZONES]
+
+
+def zone_city(zid: str) -> str | None:
+    return next((z[4] for z in all_zones() if z[0] == zid), None)
+
+
+def of_point(lat: float, lng: float) -> str:
+    """The city a point belongs to: the nearest city centre (cities are thousands of km apart)."""
+    return min(all_cities(), key=lambda c: (lat - c.CORE[0]) ** 2 + ((lng - c.CORE[1]) * _math.cos(_math.radians(lat))) ** 2).ID
+
+
+def union(attr: str):
+    """One constant merged over every city (sets and dicts), for code that serves all cities at once (the matcher)."""
+    vals = [getattr(c, attr) for c in all_cities()]
+    if isinstance(vals[0], dict):
+        return {k: v for d in vals for k, v in d.items()}
+    return set().union(*vals)
+
+
+def find(text: str) -> str | None:
+    """A city named in free text ("Paris", "DXB", "paris france"), or None."""
+    t = " " + _re.sub(r"[^a-z0-9]+", " ", text.lower()) + " "
+    for c in all_cities():
+        words = {c.NAME.lower(), c.CITY_ABBR.lower(), c.AIRPORT_CODE.lower(), c.ID} | {g for g in c.GENERIC_WORDS if len(g) > 3}
+        if any(f" {w} " in t for w in words):
+            return c.ID
+    return None

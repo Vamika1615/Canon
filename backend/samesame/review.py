@@ -19,7 +19,40 @@ from samesame.data.world import SUPPLIERS
 from samesame.ranking.score import haversine_m
 from samesame.schemas import ImageRef, ReviewItem, ReviewSide
 
-LABEL = {"S": "SAME", "V": "VARIANT", "D": "DIFFERENT"}
+LABEL = {"S": "SAME", "V": "VARIANT", "D": "DIFFERENT", "N": "UNSURE"}
+
+
+def hotel_evidence(la: dict, lb: dict, name_sim: float, reason: str | None) -> dict[str, list[str]]:
+    """What supports the two listings being one hotel, what contradicts it, and what we can't check: shown to the reviewer."""
+    from rapidfuzz import fuzz
+    from samesame.matching.hotels import digits, norm
+    ev = {"for": [], "against": [], "missing": []}
+    d = haversine_m(la["lat"], la["lng"], lb["lat"], lb["lng"])
+    (ev["for"] if d <= 150 else ev["against"] if d > 600 else ev["missing"]).append(
+        f"{d:,.0f} m apart" + ("" if d <= 150 or d > 600 else ": close, but not the same building for sure"))
+    (ev["for"] if name_sim >= 0.8 else ev["against"] if name_sim < 0.5 else ev["missing"]).append(f"Names {name_sim:.0%} alike")
+    pa, pb = digits(la.get("phone")), digits(lb.get("phone"))
+    if pa and pb:
+        (ev["for"] if pa == pb else ev["against"]).append("Same phone number" if pa == pb else "Different phone numbers")
+    else:
+        ev["missing"].append("Phone number missing on " + ("both sides" if not (pa or pb) else "one side"))
+    aa, ab = norm(la.get("address")), norm(lb.get("address"))
+    if aa and ab:
+        r = fuzz.token_set_ratio(aa, ab) / 100
+        (ev["for"] if r >= 0.85 else ev["against"] if r < 0.5 else ev["missing"]).append(f"Addresses {r:.0%} alike")
+    else:
+        ev["missing"].append("Address missing on one side")
+    if la.get("postcode") and lb.get("postcode"):
+        (ev["for"] if la["postcode"] == lb["postcode"] else ev["against"]).append(
+            "Same postcode" if la["postcode"] == lb["postcode"] else "Different postcodes")
+    if la.get("star") and lb.get("star"):
+        if la["star"] == lb["star"]:
+            ev["for"].append(f"Both {la['star']:g}★")
+        elif abs(la["star"] - lb["star"]) >= 1:
+            ev["against"].append(f"Star ratings differ ({la['star']:g}★ vs {lb['star']:g}★)")
+    if reason:
+        ev["against"].insert(0, reason[0].upper() + reason[1:])
+    return ev
 
 
 def _pid(kind, a, b):
@@ -65,7 +98,8 @@ def _items() -> tuple[list[ReviewItem], dict]:
         pid = _pid("hotel", a, b)
         keys[pid] = ("hotel", a, b)
         items.append(ReviewItem(pair_id=pid, entity_type="hotel", left=_hotel_side(a), right=_hotel_side(b), model_p=round(r["p"], 4),
-                                model_relation="SAME", routed_by=routed, reasons=reasons))
+                                model_relation="SAME", routed_by=routed, reasons=reasons,
+                                evidence=hotel_evidence(la, lb, r["name_set"], r["reason"] if r["decision"] == "blocked" else None)))
     # rooms whose view had to be borrowed: pair them with the sibling that states it
     rooms = [r for r in s.supplier_rooms.values() if r["note"]]
     for r in sorted(rooms, key=lambda r: (r["confidence"], r["supplier_room_id"]))[:15]:
@@ -126,10 +160,12 @@ def label(pair_id: str, lab: str, reviewer: str) -> dict:
     truth = store.world_relation(kind, a, b)
     item = next(it for it in items if it.pair_id == pair_id)
     entry = {"audit_id": f"au-{len(_events()) + 1}", "pair_id": pair_id, "entity_type": kind, "left": a, "right": b, "label": lab,
-             "reviewer": reviewer, "truth": truth, "correct": LABEL[lab] == truth}
+             "reviewer": reviewer, "truth": truth, "correct": LABEL[lab] == truth if lab != "N" else None}
     _append({**entry, "action": "label"})
     streak = 0
     for x in reversed(_active()):
+        if x["correct"] is None:
+            continue                                             # "not sure" neither keeps nor breaks a streak
         if not x["correct"]:
             break
         streak += 1

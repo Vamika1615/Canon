@@ -15,10 +15,10 @@ from rapidfuzz import fuzz
 from samesame import city, config
 from samesame.ranking.score import haversine_m
 
-TARGET = 300
-CORE = city.CORE                    # hotels further from the centre are less likely to be kept
-DEMO = city.DEMO_AREA[1:]           # the demo search area: always keep what's within DEMO_KEEP_M
-DEMO_KEEP_M = city.DEMO_KEEP_M
+# Read from the active city when curate() runs (the pipeline builds one city at a time): city.TARGET_HOTELS,
+# city.CORE (hotels further from the centre are less likely to be kept), city.DEMO_AREA (always keep what's
+# within city.DEMO_KEEP_M of the demo search). DEMO stays the home city's for the image stage.
+DEMO = city.DEMO_AREA[1:]
 HARD_NEG_MAX_M = 3000
 OSM_DUP_M = 250
 
@@ -56,7 +56,7 @@ BRAND_STARS = {"ibis": 3, "ibis styles": 3, "ibis budget": 2, "holiday inn expre
                "ghaya grand": 4, "landmark": 3, "zabeel": 5, "armani": 5, "palazzo versace": 5, "bulgari": 5, "one&only": 5,
                "le royal meridien": 5, "nh": 4, "occidental": 4, "hyatt centric": 4, "andaz": 5}
 GENERIC_FIRST = {"the", "hotel", "grand", "royal", "new", "house", "home", "residence", "city", "al", "boutique", "golden",
-                 "white", "green", "blue", "my", "le", "la"} | city.GENERIC_WORDS
+                 "white", "green", "blue", "my", "le", "la"}
 
 
 def norm(s: str) -> str:
@@ -64,10 +64,7 @@ def norm(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9@. ]+", " ", s)).strip()
 
 
-_GENERIC = {"the", "hotel", "hotels", "boutique", "by", "and", "resort", "residence", "suites", "inn", "a"} | city.GENERIC_WORDS
-
-
-KNOWN_DUPS = {frozenset((norm(a), norm(b))) for a, b in city.OSM_KNOWN_DUPLICATES}
+_GENERIC = {"the", "hotel", "hotels", "boutique", "by", "and", "resort", "residence", "suites", "inn", "a"}
 
 
 def _numbers(n: str) -> frozenset:
@@ -79,7 +76,7 @@ def _apartments(n: str) -> bool:
 
 
 def _core(n: str) -> frozenset:
-    return frozenset(t for t in n.split() if t not in _GENERIC)
+    return frozenset(t for t in n.split() if t not in _GENERIC and t not in city.GENERIC_WORDS)
 
 
 def family(name: str, brand: str | None) -> str | None:
@@ -89,7 +86,7 @@ def family(name: str, brand: str | None) -> str | None:
             return f
     if brand:
         b = norm(brand)
-        if b and b not in GENERIC_FIRST:
+        if b and b not in GENERIC_FIRST and b not in city.GENERIC_WORDS:
             return b
     return None
 
@@ -100,8 +97,8 @@ def _latin(s: str) -> bool:
 
 
 # ------------------------------------------------------------------ geometry from the offline basemap
-def _basemap():
-    return json.loads((config.RAW_OSM / "basemap.geojson").read_text(encoding="utf-8"))
+def _basemap(cid: str | None = None):
+    return json.loads((config.raw_osm(cid) / "basemap.geojson").read_text(encoding="utf-8"))
 
 
 def _district_rings(bm):
@@ -122,15 +119,15 @@ def _district(lat, lng, rings) -> str | None:
     return None
 
 
-_RINGS = None
+_RINGS: dict = {}
 
 
 def district_at(lat: float, lng: float) -> str | None:
-    """District containing a point (offline OSM boundaries)."""
-    global _RINGS
-    if _RINGS is None:
-        _RINGS = _district_rings(_basemap())
-    return _district(lat, lng, _RINGS)
+    """District containing a point (offline OSM boundaries of whichever city the point is in)."""
+    cid = city.of_point(lat, lng)
+    if cid not in _RINGS:
+        _RINGS[cid] = _district_rings(_basemap(cid))
+    return _district(lat, lng, _RINGS[cid])
 
 
 def _inside(lat, lng, segs) -> bool:
@@ -185,7 +182,9 @@ def fmt_phone(digits: str) -> str:
 
 # ------------------------------------------------------------------ curation
 def curate(rng: np.random.Generator):
-    raw = json.loads((config.RAW_OSM / "hotels_raw.json").read_text(encoding="utf-8"))["elements"]
+    TARGET, CORE, DEMO, DEMO_KEEP_M = city.TARGET_HOTELS, city.CORE, city.DEMO_AREA[1:], city.DEMO_KEEP_M
+    KNOWN_DUPS = {frozenset((norm(a), norm(b))) for a, b in city.OSM_KNOWN_DUPLICATES}
+    raw = json.loads((config.raw_osm() / "hotels_raw.json").read_text(encoding="utf-8"))["elements"]
     bm = _basemap()
     districts = _district_rings(bm)
     roads = [(f["properties"]["name"], f["geometry"]["coordinates"]) for f in bm["features"]
@@ -284,7 +283,7 @@ def curate(rng: np.random.Generator):
         centr = np.exp(-haversine_m(*CORE, x["lat"], x["lng"]) / 9000)
         rate = city.BASE_RATE[star] * (0.8 + 0.4 * centr) * float(np.exp(rng.normal(0, 0.18)))
         hotels.append({
-            "hotel_id": "h-" + x["osm_id"].replace("/", "-"), "osm_id": x["osm_id"], "name": x["name"],
+            "hotel_id": "h-" + x["osm_id"].replace("/", "-"), "osm_id": x["osm_id"], "name": x["name"], "city": city.ID,
             "lat": round(x["lat"], 6), "lng": round(x["lng"], 6), "family": x["family"], "brand": t.get("brand"),
             "star": star, "star_source": star_src, "phone": phone, "phone_source": phone_src,
             "street": street, "street_source": street_src, "house_number": t.get("addr:housenumber") if _latin(t.get("addr:housenumber", "x")) else None,
@@ -300,7 +299,7 @@ def curate(rng: np.random.Generator):
 def reference() -> list[dict]:
     """Real OSM fields for every named hotel in the snapshot, unmodified: the public reference data the app may
     look a matched hotel up in (address in whatever script OSM has it, phone, website, stars)."""
-    raw = json.loads((config.RAW_OSM / "hotels_raw.json").read_text(encoding="utf-8"))["elements"]
+    raw = json.loads((config.raw_osm() / "hotels_raw.json").read_text(encoding="utf-8"))["elements"]
     out = []
     for el in raw:
         t = el.get("tags", {})

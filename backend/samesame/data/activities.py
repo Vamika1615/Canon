@@ -108,7 +108,7 @@ TEMPLATES = {
     "daytrip": [("join-in tour, shared transfer", {"pickup": "Shared hotel pickup", "option": "Group (max 15)"}, ["pickup", "free_cancel"], 1.0, 1.0),
                 ("private car with lunch", {"pickup": "Private hotel pickup", "meals": "Lunch", "option": "Private guide (English)", "cancel": "Free until 48 h"},
                  ["pickup", "lunch", "free_cancel"], 2.4, 1.1),
-                (f"meet at {city.MEETING_POINT}, no refunds", {"pickup": f"Meeting point ({city.MEETING_POINT})", "cancel": "Non-refundable", "option": "Group (max 30)"}, [], 0.7, 1.0)],
+                ("meet at {mp}, no refunds", {"pickup": "Meeting point ({mp})", "cancel": "Non-refundable", "option": "Group (max 30)"}, [], 0.7, 1.0)],
     "observation": [("day ticket", {"access": "Time-slot", "option": "Daytime slot"}, ["free_cancel"], 1.0, 1.0),
                     ("sunset slot", {"access": "Time-slot", "option": "Sunset slot"}, ["free_cancel"], 1.3, 1.0),
                     ("ticket + buffet dinner", {"access": "Time-slot", "option": "Evening slot", "meals": "Buffet dinner"}, ["free_cancel"], 2.8, 1.8)],
@@ -165,11 +165,22 @@ def _desc(tags: list[str], dna: dict, rng) -> str:
     return (". ".join(b[0].upper() + b[1:] for b in bits) + ".") if bits else "See itinerary."
 
 
+def city_attractions() -> list[tuple]:
+    """The active city's attractions: its own list, or this module's (the home city's)."""
+    return city.ATTRACTIONS or ATTRACTIONS
+
+
+def _template(t: tuple) -> tuple:
+    """A template with the active city's meeting point filled in."""
+    suffix, over, tags, pm, hm = t
+    return suffix.format(mp=city.MEETING_POINT), {k: v.format(mp=city.MEETING_POINT) for k, v in over.items()}, tags, pm, hm
+
+
 def generate(rng: np.random.Generator):
     attractions, variants, listings, truth = [], [], [], []
     sups = list(SUPPLIERS)
-    for aid, name, lat, lng, cat, price, hours in ATTRACTIONS:
-        attractions.append({"attraction_id": aid, "name": name, "lat": lat, "lng": lng, "category": cat,
+    for aid, name, lat, lng, cat, price, hours in city_attractions():
+        attractions.append({"attraction_id": aid, "name": name, "lat": lat, "lng": lng, "category": cat, "city": city.ID,
                             "volatility": float(np.exp(rng.normal(0, 0.25)))})
         if cat == "fixed":
             for vid, vname, dna, tags, h, members in FIXED[aid]:
@@ -180,7 +191,7 @@ def generate(rng: np.random.Generator):
                                      "rating": rating, "reviews": int(rng.integers(40, 2400)), "lat": lat, "lng": lng})
                     truth.append({"listing_id": lid, "variant_id": vid, "attraction_id": aid})
             continue
-        for k, (suffix, over, tags, pm, hm) in enumerate(TEMPLATES[cat]):
+        for k, (suffix, over, tags, pm, hm) in enumerate(map(_template, TEMPLATES[cat])):
             h = round(hours * hm * 2) / 2
             dna = {**_BASE, **over, "duration": f"{h:g} h", "stops": name.split(" (")[0]}
             vid = f"{aid}-v{k + 1}"

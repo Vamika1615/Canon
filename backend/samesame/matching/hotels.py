@@ -15,9 +15,11 @@ from samesame.data.osm_base import family as brand_family
 from samesame.ranking.score import haversine_m
 
 BLOCK_RADIUS_M = 2000
+NEAR_EVIDENCE_M = 300        # renamed listings: no shared name word, but the same phone or street this close
+FAR_NAME_M = 3000            # the same distinctive name (2+ words) a little further away: a supplier's pin off by a block
 ABBR = {"htl": "hotel", "resi": "residence", "stes": "suites", "apts": "apartments", "intl": "international", "apt": "apartment",
-        "rd": "road", "st": "street", "&": "and", **city.MATCH_ABBR}
-STOP = {"hotel", "the", "by", "and", "a", "an", "at", "of", "road", "street", "sha", "plus"} | city.GENERIC_WORDS
+        "rd": "road", "st": "street", "&": "and", **city.union("MATCH_ABBR")}      # every city's spellings
+STOP = {"hotel", "the", "by", "and", "a", "an", "at", "of", "road", "street", "sha", "plus"} | city.union("GENERIC_WORDS")
 
 
 def norm(s: str | None) -> str:
@@ -112,17 +114,35 @@ def prep(listings: list[dict]) -> list[dict]:
     return out
 
 
+def street(addr: str) -> str:
+    """The street name in a normalised address, up to and including 'street' / 'road' ("baniyas road"); '' if there is none."""
+    words = addr.split()
+    for i, w in enumerate(words[:6]):
+        if w in ("street", "road", "st", "rd", "roaf", "avenue", "boulevard"):
+            return " ".join(words[:i + 1]) if i >= 1 else ""
+    return ""
+
+
 def block(P: list[dict]) -> list[tuple[int, int]]:
-    """Candidate pairs: within 2 km AND (a shared distinctive name token, the same brand family, a short code that spells
-    the other's initials, or within 100 m)."""
+    """Candidate pairs. Within 2 km AND (a shared distinctive name token, the same brand family, a short code that spells
+    the other's initials, or within 100 m); OR within 300 m with the same (non-chain) phone or the same street, which
+    catches listings a supplier renamed; OR within 3 km sharing 2+ distinctive name words."""
     lat = np.array([p["lat"] for p in P]); lng = np.array([p["lng"] for p in P])
+    for p in P:
+        p.setdefault("_street", street(p["_addr"]))
     pairs = []
     for i in range(len(P)):
         d = haversine_vec(lat[i], lng[i], lat[i + 1:], lng[i + 1:])
-        for k in np.nonzero(d <= BLOCK_RADIUS_M)[0]:
+        for k in np.nonzero(d <= FAR_NAME_M)[0]:
             j = i + 1 + int(k)
             a, b = P[i], P[j]
-            if (a["_core"] & b["_core"]) or (a["_fam"] and a["_fam"] == b["_fam"]) or d[k] <= 100 or short_code(a, b) or short_code(b, a):
+            shared = a["_core"] & b["_core"]
+            if d[k] <= BLOCK_RADIUS_M and (shared or (a["_fam"] and a["_fam"] == b["_fam"]) or d[k] <= 100 or short_code(a, b) or short_code(b, a)):
+                pairs.append((i, j))
+            elif d[k] <= NEAR_EVIDENCE_M and ((a["_phone"] and a["_phone"] == b["_phone"] and not a["_chain_phone"])
+                                             or (a["_street"] and a["_street"] == b["_street"])):
+                pairs.append((i, j))
+            elif len(shared) >= 2:
                 pairs.append((i, j))
     return pairs
 
@@ -234,6 +254,59 @@ def img_sim(ha: list, hb: list) -> tuple[float, int]:
 
 
 # ------------------------------------------------------------------ never-merge constraints
+# Neighbourhoods and landmarks a hotel name uses to say WHICH branch it is ("Hilton Garden Inn Dubai Mall" vs "... Al Mina").
+# Longest first, so "dubai mall" is read before "mall" could be and "palm jumeirah" before "jumeirah".
+AREAS = sorted({"deira", "al mina", "dubai mall", "downtown", "marina", "jbr", "jumeirah beach", "business bay", "al barsha", "barsha",
+                "mall of the emirates", "festival city", "palm jumeirah", "the palm", "airport", "bur dubai", "al rigga", "rigga", "al nahda",
+                "karama", "sheikh zayed road", "szr", "silicon oasis", "jlt", "jumeirah lake towers", "media city", "internet city",
+                "garhoud", "al garhoud", "port saeed", "naif", "al quoz", "oud metha", "difc", "financial centre", "international city",
+                "motor city", "sports city", "dubai south", "al sufouh", "creek", "dubai creek", "al jaddaf", "jaddaf", "mirdif",
+                "al karama", "bur juman", "burjuman", "city walk", "al wasl", "umm suqeim", "al satwa", "satwa", "dubai investments park"},
+               key=len, reverse=True)
+_AREA_RE = re.compile(r"\b(" + "|".join(re.escape(a) for a in AREAS) + r")\b")
+
+
+# a smaller area inside a bigger one names the same place for this rule ("Pullman Port Saeed" can be "Pullman Deira")
+AREA_PARENT = {"port saeed": "deira", "rigga": "deira", "naif": "deira", "garhoud": "deira", "festival city": "deira",
+               "jbr": "marina", "jumeirah beach": "marina", "jlt": "marina", "jumeirah lake towers": "marina",
+               "financial centre": "difc", "dubai mall": "downtown", "burjuman": "karama", "bur juman": "karama"}
+
+
+def area_words(n: str) -> set[str]:
+    """The neighbourhoods a normalised name mentions, prefixes folded ("al barsha" = "barsha"), with the area each sits in."""
+    out = set()
+    for m in _AREA_RE.findall(n):
+        w = re.sub(r"^(al|the) ", "", m)
+        w2 = re.sub(r"^dubai ", "", w)
+        out |= {w, w2, AREA_PARENT.get(w, w), AREA_PARENT.get(w2, w2)}
+    return out
+
+
+def _mentions(words: set[str], n: str) -> bool:
+    return any(re.search(r"\b" + re.escape(w) + r"\b", n) for w in words)
+
+
+APARTMENT_WORDS = {"apartment", "apartments"}      # "apts" is written out by ABBR first
+
+
+def needs_person(a: dict, b: dict) -> str | None:
+    """A pair the model may score high that still goes to a person rather than auto-merging, or None.
+
+    Not a never-merge rule (each case below is sometimes the same hotel), just not one to settle without a look:
+    - one name says apartments and the other doesn't: hotels and their serviced-apartment towers stand side by side
+      (Andaz The Palm and Andaz The Palm Apartments are 4 m apart);
+    - the names agree on nothing and no phone confirms it: a renamed hotel looks like this, but so do two hotels on one
+      street (Sunset Hotel and Season, 34 m apart on Al Mussalla Road).
+    """
+    if bool(set(a["_n"].split()) & APARTMENT_WORDS) != bool(set(b["_n"].split()) & APARTMENT_WORDS):
+        return "one name says apartments, the other doesn't"
+    fa, fb, _ = expand(a, b)
+    if max(fuzz.token_set_ratio(fa, fb), fuzz.partial_ratio(fa, fb)) < 60:
+        if not (a["_phone"] and a["_phone"] == b["_phone"] and not (a["_chain_phone"] or b["_chain_phone"])):
+            return "the names agree on nothing and no phone confirms it"
+    return None
+
+
 def conflict(a: dict, b: dict) -> str | None:
     """A reason two listings can never be the same hotel, or None."""
     fam_a, fam_b = a["_fam"], b["_fam"]
@@ -244,6 +317,9 @@ def conflict(a: dict, b: dict) -> str | None:
         return f"different brand family ({fam_a} vs {fam_b})"
     if a["_num"] and b["_num"] and not (a["_num"] & b["_num"]):
         return f"different branch number ({'/'.join(sorted(a['_num']))} vs {'/'.join(sorted(b['_num']))})"
+    wa, wb = area_words(a["_n"]), area_words(b["_n"])
+    if wa and wb and not (wa & wb) and not _mentions(wa, b["_n"]) and not _mentions(wb, a["_n"]) and (a["_core"] - set(" ".join(wa).split())) & (b["_core"] - set(" ".join(wb).split())):
+        return f"same name, different branch location ({' / '.join(_AREA_RE.findall(a['_n']))} vs {' / '.join(_AREA_RE.findall(b['_n']))})"
     d = haversine_m(a["lat"], a["lng"], b["lat"], b["lng"])
     if d > config.NEVER_MERGE_DISTANCE_M:
         return f"{d:,.0f} m apart (over the {config.NEVER_MERGE_DISTANCE_M:,} m rule)"

@@ -3,7 +3,8 @@
 Run once with network access; the outputs are committed so nothing depends on the
 network again. Stdlib only, so it runs before the venv exists.
 
-    python backend/scripts/pull_osm.py
+    python backend/scripts/pull_osm.py           # the home city (Dubai) -> data/raw/osm/
+    python backend/scripts/pull_osm.py paris     # another city -> data/raw/osm/paris/
 
 Outputs (data/raw/osm/):
   hotels_raw.json      every tourism=hotel in the city (samesame/city.py) (nodes/ways/relations, with centers)
@@ -29,6 +30,12 @@ UA = "SameSame-hackathon/0.1 (offline snapshot, one-off)"
 sys.path.insert(0, str(ROOT / "backend"))
 from samesame import city  # noqa: E402  (stdlib-only module: no venv needed)
 
+CITY_ID = sys.argv[1] if len(sys.argv) > 1 else "dubai"
+if CITY_ID != "dubai":
+    _CITY_CTX = city.use(CITY_ID)          # this script is one city for its whole run (keep the reference:
+    _CITY_CTX.__enter__()                   # a dropped context manager is closed, which switches back)
+    OUT = OUT / CITY_ID
+
 BBOX = city.BBOX                     # (south, west, north, east) for basemap layers
 AREA = city.OSM_AREA
 
@@ -42,9 +49,21 @@ QUERIES = {
 
 
 def overpass(query: str) -> dict:
+    """One Overpass query; each answer is kept under OUT/.cache so a rerun after a failure resumes where it stopped."""
+    import hashlib
+    cache = OUT / ".cache" / (hashlib.md5(query.encode()).hexdigest()[:12] + ".json")
+    if cache.exists():
+        return json.loads(cache.read_text(encoding="utf-8"))
+    out = _overpass(query)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def _overpass(query: str) -> dict:
     data = urllib.parse.urlencode({"data": query}).encode()
     last = None
-    for attempt in range(9):
+    for attempt in range(14):
         url = ENDPOINTS[attempt % len(ENDPOINTS)]
         try:
             req = urllib.request.Request(url, data=data, headers={"User-Agent": UA})
@@ -53,7 +72,7 @@ def overpass(query: str) -> dict:
         except Exception as e:  # network errors, 429, 504
             last = e
             print(f"  {url} failed ({e}); retrying", file=sys.stderr)
-            time.sleep(5 * (attempt + 1))
+            time.sleep(min(10 * (attempt + 1), 60))
     raise RuntimeError(f"Overpass failed: {last}")
 
 

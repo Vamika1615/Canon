@@ -45,7 +45,8 @@ def main():
     a_ids = [P[i]["listing_id"] for i, _ in pairs]
     b_ids = [P[j]["listing_id"] for _, j in pairs]
     y, ha, hb, ok = train.labels(a_ids, b_ids)
-    booster, p, info = train.fit(X, y, ha, hb, ok)
+    never = np.array([hm.conflict(P[i], P[j]) is not None for i, j in pairs], dtype=bool)
+    booster, p, info = train.fit(X, y, ha, hb, ok, never)
     cluster_of, decisions = clu.cluster(P, pairs, p, info["auto_merge"], info["gray_low"])
     dec = {k: (d, r) for k, d, r in decisions}
     pl.DataFrame(infer_schema_length=None, data=[{"a": a_ids[k], "b": b_ids[k], "p": float(p[k]), "decision": dec[k][0], "reason": dec[k][1], **feats[k]}

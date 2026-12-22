@@ -28,14 +28,16 @@ DIY_FRICTION = config.FAILOVER_FRICTION_INR
 
 def hotel_zone(hid: str) -> str:
     g = service.golden(hid)
-    return min((z for z in city.ZONES if z[0] != city.AIRPORT_ZONE), key=lambda z: haversine_m(g["lat"], g["lng"], z[2], z[3]))[0]
+    c = city.profile(city.of_point(g["lat"], g["lng"]))
+    return min((z for z in c.ZONES if z[0] != c.AIRPORT_ZONE), key=lambda z: haversine_m(g["lat"], g["lng"], z[2], z[3]))[0]
 
 
 def _airport_part(zone: str, direction: str, start: int, s: E.Settings):
     """Cheapest private car (on TBO's expected cost) that clears the Promise floor, as the activity engine picks parts.
     Twins: every other supplier's smallest car that fits the party, as for activity transfers."""
     st = store.get()
-    fits = [c for c in st.components.values() if c["meeting_point_id"] == "mp-dxb" and c["zone_id"] == zone and c["direction"] == direction
+    airport = f"mp-{city.profile(city.zone_city(zone)).AIRPORT_ZONE}"         # mp-dxb, mp-cdg
+    fits = [c for c in st.components.values() if c["meeting_point_id"] == airport and c["zone_id"] == zone and c["direction"] == direction
             and c["mode"] == "private" and c["max_pax"] >= s.pax and c["bundleable"] and c["cancel"] != "Non-refundable"]
     smallest = {}
     for c in fits:

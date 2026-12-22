@@ -22,7 +22,8 @@ from functools import lru_cache
 import numpy as np
 from rapidfuzz import fuzz
 
-from samesame import config, store
+from samesame import city, config, store
+from samesame.ingest import columns
 from samesame.ingest import layouts
 from samesame.ingest.layouts import SheetError  # noqa: F401  (re-exported for callers)
 from samesame.matching import hotels as hm
@@ -33,19 +34,7 @@ MAX_ROWS = 5000
 SUPPLIER = "sheet"
 NAME_REVIEW = 0.85            # names this alike (once short codes are written out) go to a person when there's no location
 NEAR_IMPORTED_M = 150         # an earlier import's hotel this close, with a similar name, is the same hotel
-COLUMNS = {   # what we look for -> header spellings seen in supplier sheets (compared lower-case, units in brackets dropped)
-    "name": ["hotel", "hotel name", "property", "property name", "name", "hotelname", "accommodation"],
-    "address": ["address", "addr", "street address", "location"],
-    "lat": ["lat", "latitude"],
-    "lng": ["lng", "lon", "long", "longitude"],
-    "phone": ["phone", "tel", "telephone", "contact", "phone number"],
-    "star": ["star", "stars", "star rating", "rating", "category", "class"],
-    "room": ["room", "room type", "room name", "roomtype", "room category", "room description"],
-    "meal": ["meal", "meal plan", "board", "board basis", "boarding"],
-    "price": ["price", "rate", "net", "net rate", "amount", "cost", "net price", "nightly"],
-    "cancel": ["cancellation", "cancel", "cancellation policy", "refundable", "policy"],
-    "code": ["room code", "code", "opera code"],
-}
+COLUMNS = columns.SPELLINGS   # what we look for -> header spellings (ingest/columns.py also guesses unknown ones)
 REQUIRED = ("name", "room")
 
 
@@ -54,16 +43,10 @@ def _header_key(h: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"\(.*?\)|[_\-./]", " ", str(h or ""))).strip().lower()
 
 
-def map_columns(headers: list[str]) -> tuple[dict[str, int], list[str]]:
-    """field -> column index, and the headers we didn't use."""
-    keys = [_header_key(h) for h in headers]
-    found: dict[str, int] = {}
-    for field, names in COLUMNS.items():
-        for i, k in enumerate(keys):
-            if i not in found.values() and (k in names or any(k.startswith(n + " ") for n in names)):
-                found[field] = i
-                break
-    unused = [headers[i] for i in range(len(headers)) if i not in found.values() and str(headers[i] or "").strip()]
+def map_columns(headers: list[str], sample: list[list] | None = None) -> tuple[dict[str, int], list[str]]:
+    """field -> column index, and the headers we didn't use (exact spellings, a person's earlier answers, then the
+    closest spelling whose values fit: ingest/columns.py)."""
+    found, unused, _ = columns.map_columns(headers, sample)
     return found, unused
 
 
@@ -80,24 +63,41 @@ def parse_rows(data: bytes, filename: str) -> tuple[list[dict], dict]:
     table = read_table(data, filename)
     hi = next((i for i, r in enumerate(table[:12]) if {"name", "room"} <= set(map_columns(r)[0])), 0)
     headers, body = table[hi], table[hi + 1:hi + 1 + MAX_ROWS]
-    cols, unused = map_columns(headers)
+    cols, unused, how = columns.map_columns(headers, body[:50])
     missing = [f for f in REQUIRED if f not in cols]
     if missing:
         raise SheetError(f"Couldn't find a column for {' and '.join(missing)}. Headers seen: {', '.join(map(str, headers))}.")
     get = lambda r, f: (r[cols[f]].strip() if f in cols and cols[f] < len(r) and r[cols[f]] is not None else "")  # noqa: E731
-    rows = []
+    rows, notes = [], [str(c).strip() for r in table[:hi] for c in r if c and len(str(c).strip()) > 12]
     for i, r in enumerate(body, start=hi + 1):
+        cells = [str(c).strip() for c in r if c is not None and str(c).strip()]
+        if len(cells) == 1 and len(cells[0]) > 12 and " " in cells[0]:      # a footnote: "Rates valid for minimum 3 nights."
+            notes.append(cells[0])
+            continue
         name = get(r, "name")
         if not name:
             continue
         lat, lng = _num(get(r, "lat")), _num(get(r, "lng"))
         rows.append({"row": i, "name": name, "address": get(r, "address") or None, "phone": get(r, "phone") or None,
+                     "city": row_city(get(r, "destination"), get(r, "address"), lat, lng),
                      "lat": lat if lat is not None and -90 <= lat <= 90 else None, "lng": lng if lng is not None and -180 <= lng <= 180 else None,
                      "star": _num(get(r, "star")), "room": get(r, "room"), "code": get(r, "code") or None, "meal": get(r, "meal") or None,
-                     "price": _num(get(r, "price")), "cancel": get(r, "cancel") or None})
-    info = {"columns": {f: headers[i] for f, i in cols.items()}, "unused_columns": unused, "rows": len(rows),
+                     "price": _num(get(r, "price")), "cancel": get(r, "cancel") or None,
+                     "adults": _num(get(r, "adults")), "children": _num(get(r, "children")), "smoking": get(r, "smoking") or None,
+                     "tax": get(r, "tax") or None, "plan": get(r, "plan") or None,
+                     "valid_from": layouts.one_date(get(r, "valid_from")) if get(r, "valid_from") else None,
+                     "valid_to": layouts.one_date(get(r, "valid_to")) if get(r, "valid_to") else None})
+    info = {"notes": notes, "columns": {f: headers[i] for f, i in cols.items()}, "column_how": how, "unused_columns": unused, "rows": len(rows),
             "truncated": len(table) - 1 - hi > MAX_ROWS}
     return rows, info
+
+
+def row_city(dest: str | None, address: str | None, lat: float | None, lng: float | None) -> str | None:
+    """Which city a sheet row is in: its coordinates, else a city named in its city / destination column, else in its
+    address. None when the row doesn't say (then it is matched against every city)."""
+    if lat is not None and lng is not None and -90 <= lat <= 90 and -180 <= lng <= 180:
+        return city.of_point(lat, lng)
+    return city.find(dest or "") or city.find(address or "")
 
 
 # ------------------------------------------------------------------ catalogue context (cached)
@@ -130,6 +130,8 @@ def _catalogue():
     chain = {p["_phone"] for p in P if p["_chain_phone"]}
     emb = _embed([p["_n"] for p in P])
     lat = np.array([p["lat"] for p in P]); lng = np.array([p["lng"] for p in P])
+    for p in P:
+        p["_city"] = city.of_point(p["lat"], p["lng"])
     return P, chain, emb, lat, lng
 
 
@@ -156,11 +158,14 @@ def name_key(name: str) -> str:
 
 
 # ------------------------------------------------------------------ hotels as the sheet writes them
-def _flat_listings(rows: list[dict], currency: str | None) -> list[dict]:
-    """One listing per hotel as a flat sheet writes it (same name and roughly the same place)."""
+def _flat_listings(rows: list[dict], currency: str | None, notes: list[str] | None = None) -> list[dict]:
+    """One listing per hotel as a flat sheet writes it (same name and roughly the same place). The sheet's footnotes
+    (minimum stay, tax, extra bed, validity...) apply to every hotel in it; a validity note dates rates that have no dates."""
+    conds = layouts.conditions(notes or [])
+    valid = next((c for c in conds if c["kind"] == "validity"), None)
     groups: dict = {}
     for r in rows:
-        k = (hm.norm(r["name"]), round(r["lat"], 3) if r["lat"] is not None else None, round(r["lng"], 3) if r["lng"] is not None else None)
+        k = (hm.norm(r["name"]), r["city"], round(r["lat"], 3) if r["lat"] is not None else None, round(r["lng"], 3) if r["lng"] is not None else None)
         groups.setdefault(k, []).append(r)
     out = []
     for i, rs in enumerate(groups.values()):
@@ -168,22 +173,32 @@ def _flat_listings(rows: list[dict], currency: str | None) -> list[dict]:
         stars = [r["star"] for r in rs if r["star"]]
         rooms: dict = {}
         for r in rs:
-            room = rooms.setdefault(r["room"], {"name": r["room"], "code": r["code"], "rows": [], "prices": []})
+            room = rooms.setdefault(r["room"], {"name": r["room"], "code": r["code"], "rows": [], "prices": [], "extras": {}})
+            ex = room["extras"]
+            if r["adults"] is not None:
+                ex.setdefault("Adults", f"{r['adults']:g}")
+            if r["children"] is not None:
+                ex.setdefault("Children", f"{r['children']:g}")
+            if r["smoking"]:
+                ex.setdefault("Smoking", r["smoking"])
             room["rows"].append(r["row"])
             if r["price"] is not None:
                 room["prices"].append({"meal": r["meal"], "price": r["price"], "cancel": r["cancel"]})
-        out.append({"listing_id": f"sheet:{i + 1}", "supplier_id": SUPPLIER, "name": first["name"], "address": first["address"],
+        out.append({"listing_id": f"sheet:{i + 1}", "supplier_id": SUPPLIER, "name": first["name"], "address": first["address"], "city": first["city"],
                     "phone": next((r["phone"] for r in rs if r["phone"]), None), "lat": first["lat"], "lng": first["lng"],
                     "star": stars[0] if stars else None, "amenities": [], "postcode": None, "checkin_time": None,
-                    "rows": [r["row"] for r in rs], "rooms": list(rooms.values()), "conditions": [], "tabs": [], "name_from_file": False,
-                    "rates": [{"room": r["room"], "code": r["code"], "plan": r["meal"] or "Rate", "season_from": None, "season_to": None,
-                               "season": None, "days": None, "occupancy": None, "price": r["price"], "currency": currency,
-                               "meal": r["meal"], "cancel": r["cancel"], "row": r["row"]} for r in rs if r["price"] is not None]})
+                    "rows": [r["row"] for r in rs], "rooms": list(rooms.values()), "conditions": conds, "tabs": [], "name_from_file": False,
+                    "rates": [{"room": r["room"], "code": r["code"], "plan": r["plan"] or r["meal"] or "Rate",
+                               "season_from": r["valid_from"] or (valid and valid["from"]), "season_to": r["valid_to"] or (valid and valid["to"]),
+                               "season": (f"{r['valid_from'] or valid['from']} – {r['valid_to'] or valid['to']}" if (r["valid_from"] or valid) else None), "days": None, "occupancy": f"{r['adults']:g}" if r["adults"] is not None else None,
+                               "price": r["price"], "currency": currency, "meal": r["meal"], "cancel": r["cancel"], "tax": r["tax"],
+                               "row": r["row"]} for r in rs if r["price"] is not None]})
     return out
 
 
 def _grid_listings(parsed: dict) -> list[dict]:
     return [{"listing_id": f"sheet:{i + 1}", "supplier_id": SUPPLIER, "name": h["name"], "address": h["address"], "phone": h["phone"],
+             "city": row_city(h.get("city"), h["address"], h["lat"], h["lng"]),
              "lat": h["lat"], "lng": h["lng"], "star": h["star"], "amenities": [], "postcode": None, "checkin_time": None,
              "rows": [], "rooms": [{**r, "prices": []} for r in h["rooms"]], "rates": h["rates"], "conditions": h["conditions"],
              "tabs": h["tabs"], "name_from_file": h["name_from_file"]} for i, h in enumerate(parsed["hotels"])]
@@ -209,6 +224,12 @@ def _reasons(f: dict, code: str | None, d: float | None) -> list[str]:
 def _imported_prep(imported: list[dict]) -> list[dict]:
     return hm.prep([{"listing_id": h["id"], "name": h["name"], "phone": h.get("phone"), "address": h.get("address"), "amenities": [],
                      "lat": h.get("lat") or 0.0, "lng": h.get("lng") or 0.0} for h in imported]) if imported else []
+
+
+def _imported_city(h: dict) -> str | None:
+    if h.get("lat") is not None and h.get("lng") is not None:
+        return city.of_point(h["lat"], h["lng"])
+    return h.get("city") or city.find(f"{h.get('address') or ''} {h.get('name') or ''}")
 
 
 def _by_name(u: dict, P: list[dict], s, imported: list[dict], IP: list[dict]) -> dict:
@@ -263,7 +284,10 @@ def _resolve(L: list[dict], imported: list[dict] | None = None) -> list[dict]:
     out = []
     for l, u, ok in zip(L, U, has_xy):
         if not ok:
-            out.append(_by_name(u, P, s, imported, IP))
+            # no coordinates: compare names only, within the row's city when the sheet names one
+            same_city = [p for p in P if p["_city"] == l["city"]] if l.get("city") else P
+            here = [(h, p) for h, p in zip(imported, IP) if not l.get("city") or _imported_city(h) == l["city"]]
+            out.append(_by_name(u, same_city, s, [h for h, _ in here], [p for _, p in here]))
             continue
         ue = uemb[k_xy] if uemb is not None else None
         k_xy += 1
@@ -342,6 +366,19 @@ def map_room(raw: str, code: str | None, target: dict | None, names: list[str], 
         if close and fuzz.token_sort_ratio(room_key(close["name"]), k) >= 92:
             return {**base, "status": "mapped", "why": f"name {fuzz.token_sort_ratio(room_key(close['name']), k):.0f}% alike",
                     "room_id": close["id"], "room": close["name"], "confidence": 0.9}
+        # differently written ("SUP KG CV" vs "Superior Room, 1 King Bed, City View"): compare what the parser reads
+        a = rm.parse_in_hotel(raw, names)
+        if a["tier"] and a["bed"] and not a.get("note"):
+            read = [(r, rm.parse_in_hotel(r["name"], names)) for r in rooms]
+            sm = rm.details(raw)["smoking"]
+            same = [(r, b) for r, b in read if b["tier"] == a["tier"] and b["bed"] == a["bed"]
+                    and (sm is None or rm.details(r["name"])["smoking"] in (None, sm))]   # smoking never maps onto non-smoking
+            exact = [r for r, b in same if b["view"] == a["view"]]
+            pick = exact[0] if len(exact) == 1 else (same[0][0] if a["view"] is None and len(same) == 1 else None)
+            if pick:
+                base.update(parsed=_parsed(a))
+                return {**base, "status": "mapped", "why": f"same room type, bed and view as '{pick['name']}'", "room_id": pick["id"],
+                        "room": pick["name"], "confidence": a["confidence"]}
         return {**base, "status": "new", "why": "a room type this hotel didn't have before", "room_id": None, "room": None, "confidence": 1.0}
     a = rm.parse_in_hotel(raw, names)
     base.update(hotel_words=a.get("hotel_words"), parsed=_parsed(a))
@@ -395,7 +432,7 @@ def ingest(data: bytes, filename: str, imported: list[dict] | None = None) -> di
     parsed = layouts.parse(data, filename)
     if parsed["layout"] == "flat":
         rows, info = parse_rows(data, filename)
-        L = _flat_listings(rows, parsed["currency"])
+        L = _flat_listings(rows, parsed["currency"], info.get("notes"))
     else:
         L = _grid_listings(parsed)
         info = {"columns": {}, "unused_columns": [], "rows": sum(len(l["rates"]) for l in L), "truncated": False}
@@ -414,11 +451,18 @@ def ingest(data: bytes, filename: str, imported: list[dict] | None = None) -> di
             if r["decision"] == "review" and m["status"] == "mapped":   # a suggestion only, until a person confirms the hotel
                 m.update(status="person", why=f"waiting for the hotel decision (would be {m['room']})", room_id=None, room=None)
             prices = by_room.get(room_key(room["name"]), [])
-            rooms.append({**m, "rows": room.get("rows", []), "prices": room.get("prices", [])[:4], "extras": room.get("extras", {}),
+            det = rm.details(room["name"])
+            extras = dict(room.get("extras", {}))
+            if det["max_occupancy"] and "Adults" not in extras:
+                extras["Fits"] = f"{det['adults']} adult{'s' if det['adults'] != 1 else ''}" + (f" + {det['children']} children" if det["children"] else "")
+            if det["smoking"] is not None and "Smoking" not in extras:
+                extras["Smoking"] = "smoking" if det["smoking"] else "non-smoking"
+            rooms.append({**m, "rows": room.get("rows", []), "prices": room.get("prices", [])[:4], "extras": extras, "details": det,
                           "rate_count": len(prices), "price_from": min(prices) if prices else None})
         if l["name_from_file"] and r["decision"] == "matched":
             r = {**r, "decision": "review", "why": "The sheet doesn't name the hotel (taken from the file name), so a person confirms it."}
         hotels.append({"sheet_id": l["listing_id"], "name": l["name"], "name_from_file": l["name_from_file"], "address": l["address"],
+                       "city": l.get("city"),
                        "phone": l["phone"], "lat": l["lat"], "lng": l["lng"], "star": l["star"], "rows": l["rows"], "tabs": l["tabs"],
                        **r, "options": room_options(target or ({"kind": top["kind"], "cluster_id": top["cluster_id"]} if top else None), imp_by_id),
                        "rooms": rooms, "rates": l["rates"], "conditions": l["conditions"]})

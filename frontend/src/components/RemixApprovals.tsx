@@ -50,7 +50,7 @@ export function RemixApprovals() {
           {data.history.slice(0, 12).map((h) => (
             <li key={h.audit_id} className={cn("flex items-center gap-2", h.undone && "line-through opacity-50")}>
               {h.decision === "approve" ? <Check className="h-4 w-4 text-ok-500" /> : <X className="h-4 w-4 text-danger-500" />}
-              <span className="min-w-0 flex-1 truncate">{h.variant_id}</span>
+              <span className="min-w-0 flex-1 truncate">{h.variant_id.startsWith("trip:") ? `Trip: ${h.note}` : h.variant_id}</span>
               <span className="text-xs text-ink-mute">{h.ts.slice(11, 16)}</span>
               {!h.undone && <button onClick={() => undo(h.audit_id)} title="Undo" className="text-ink-mute hover:text-ink"><Undo2 className="h-4 w-4" /></button>}
             </li>

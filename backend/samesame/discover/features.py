@@ -54,10 +54,21 @@ def products(s) -> list[dict]:
                         "supplier_id": cheapest["supplier_id"], "suppliers": sorted({m["supplier_id"] for m in ms}),
                         "listings": [m["listing_id"] for m in ms], "rating": sum(m["rating"] * m["reviews"] for m in ms) / reviews,
                         "reviews": reviews, "honour": honour, "lat": a["lat"], "lng": a["lng"],
+                        "city": a.get("city") or city.of_point(a["lat"], a["lng"]),
                         "pickup": "pickup" in v["tags"], "meals": d.get("meals", "No meals") != "No meals",
                         "premium": _flag({"a": d.get("access", ""), "o": d.get("option", "")}, "vip", "private"),
                         "evening": _flag(d, "sunset", "evening", "dinner")})
     return out
+
+
+def of_city(prods: list[dict], sess: pl.DataFrame, cid: str) -> tuple[list[dict], pl.DataFrame]:
+    """One city's products and browsing sessions: a client in Paris is never offered a Dubai tour."""
+    zones = [z[0] for z in city.all_zones() if z[4] == cid]
+    return [p for p in prods if p["city"] == cid], sess.filter(pl.col("zone").is_in(zones))
+
+
+def _zone(zone: str) -> tuple:
+    return next(x for x in city.all_zones() if x[0] == zone)
 
 
 def window_stats(sess: pl.DataFrame, s, start: date, end: date) -> dict:
@@ -82,7 +93,7 @@ def window_stats(sess: pl.DataFrame, s, start: date, end: date) -> dict:
 
 def matrix(prods: list[dict], st: dict, market: str, party: str, zone: str) -> np.ndarray:
     """Feature rows (len(prods) x len(FEATURES)) for one client context."""
-    z = next(x for x in city.ZONES if x[0] == zone)
+    z = _zone(zone)
     med = {}
     for p in prods:
         med.setdefault(p["attraction_id"], []).append(p["price_pp"])
@@ -105,5 +116,5 @@ def matrix(prods: list[dict], st: dict, market: str, party: str, zone: str) -> n
 
 
 def km_from(zone: str, p: dict) -> float:
-    z = next(x for x in city.ZONES if x[0] == zone)
+    z = _zone(zone)
     return haversine_m(z[2], z[3], p["lat"], p["lng"]) / 1000

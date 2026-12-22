@@ -18,49 +18,49 @@ We call this set **held-out**, not blind: the model never trained on these famil
 
 | Entity | Slice | Precision | Recall | True pairs | False merges | Missed |
 |---|---|---|---|---|---|---|
-| hotel | all | 1.000 | 0.967 | 2241 | 0 | 75 |
-| hotel | held out | 1.000 | 0.982 | 218 | 0 | 4 |
-| hotel | trained on | 1.000 | 0.965 | 2023 | 0 | 71 |
-| room | all | 1.000 | 0.959 | 5530 | 0 | 225 |
-| room | held out | 1.000 | 0.962 | 530 | 0 | 20 |
-| activity | all | 1.000 | 0.992 | 132 | 0 | 1 |
+| hotel | all | 1.000 | 0.959 | 3264 | 0 | 133 |
+| hotel | held out | 1.000 | 0.974 | 269 | 0 | 7 |
+| hotel | trained on | 1.000 | 0.958 | 2995 | 0 | 126 |
+| room | all | 1.000 | 0.951 | 7929 | 0 | 391 |
+| room | held out | 1.000 | 0.959 | 631 | 0 | 26 |
+| activity | all | 1.000 | 1.000 | 226 | 0 | 0 |
 
-- Hotels: 1267 listings → 319 clusters (truth: 300 hotels; 35 in held-out families).
-- Hard negatives (real same-brand hotels < 3 km apart): 0 of 42 wrongly merged. Only 0 of those pairs are held out (0 merged); the other 42 were scored out-of-fold, so the model never saw their labels.
-- Rooms: 4610 supplier room names; 0.9% mapped with confidence under 0.8.
-- Sightseeing: 168 listings → 69 variants (truth 68); attraction assignment 100.0%; 1 listing(s) kept apart for review because they don't say which option they sell.
+- Hotels: 1891 listings → 499 clusters (truth: 460 hotels; 48 in held-out families).
+- Hard negatives (real same-brand hotels < 3 km apart): 0 of 217 wrongly merged. Only 0 of those pairs are held out (0 merged); the other 217 were scored out-of-fold, so the model never saw their labels.
+- Rooms: 6768 supplier room names; 0.7% mapped with confidence under 0.8.
+- Sightseeing: 296 listings → 122 variants (truth 122); attraction assignment 100.0%; 0 listing(s) kept apart for review because they don't say which option they sell.
 
 ## Routing
 
-- Candidate hotel pairs after blocking: 11,498; 2,281 scored above the gray-zone floor.
-- Auto-merged: 2,118 pairs. 160 pairs (7.0%) fell in the gray zone or were blocked; after grouping they become **31 review items** (one per pair of clusters, skipping pairs joined through stronger links).
-- Never compared: 17 of 2,241 true twin pairs were dropped by blocking before scoring (counted as missed above).
-- LLM: off (every uncertain pair goes to the human queue). Share to LLM: 0.000; to humans: 0.070.
+- Candidate hotel pairs after blocking: 24,895; 3,367 scored above the gray-zone floor.
+- Auto-merged: 3,042 pairs. 322 pairs (9.6%) fell in the gray zone or were blocked; after grouping they become **77 review items** (one per pair of clusters, skipping pairs joined through stronger links).
+- Never compared: 6 of 3,264 true twin pairs were dropped by blocking before scoring (counted as missed above).
+- LLM: off (every uncertain pair goes to the human queue). Share to LLM: 0.000; to humans: 0.096.
 - Scores are out-of-fold, 5 folds grouped by hotel: every hotel's pairs were scored by a model that never saw that hotel's labels.
-- Thresholds: auto-merge p ≥ 0.9794, review p ≥ 0.3. The out-of-fold scores of trainable families (never held-out data) alone would have chosen 0.9794 and 0.6398; the policy floors (auto ≥ 0.90, review from 0.30) win when stricter. Validation precision at auto-merge 0.995, recall 0.958 (n = 9,146 out-of-fold pairs).
+- Thresholds: auto-merge p ≥ 0.9864, review p ≥ 0.3. The out-of-fold scores of trainable families (never held-out data) alone would have chosen 0.9864 and 0.3122; the policy floors (auto ≥ 0.90, review from 0.30) win when stricter. Validation precision at auto-merge 0.995, recall 0.936 (n = 20,898 out-of-fold pairs).
 
 ## Promise model (booking reliability)
 
-Fitted on the booking log up to 30 days before its end, scored on the last 30 days (4,988 attempts). Log loss per attempt over the four outcomes (confirmed / price changed / sold out / error); lower is better.
+Fitted on the booking log up to 30 days before its end, scored on the last 30 days (7,269 attempts). Log loss per attempt over the four outcomes (confirmed / price changed / sold out / error); lower is better.
 
 | Training data | Attempts | Fitted model | Each cell's own counts | One market rate |
 |---|---|---|---|---|
-| 100% of window | 25,012 | **0.4512** | 0.4537 | 0.4965 |
-| 10% of window | 2,501 | **0.4692** | 0.4898 | 0.4988 |
-| 2% of window | 500 | **0.5049** | 0.6242 | 0.5097 |
+| 100% of window | 36,481 | **0.4551** | 0.4568 | 0.4986 |
+| 10% of window | 3,648 | **0.464** | 0.4817 | 0.4997 |
+| 2% of window | 729 | **0.5027** | 0.5593 | 0.5009 |
 
 Hotel honour rate, predicted for the test window's own mix of lead times vs what happened:
 
 | Supplier | Test attempts | Predicted | Observed |
 |---|---|---|---|
-| bulbul | 293 | 87.5% | 84.0% |
-| heron | 480 | 94.1% | 96.2% |
-| hornbill | 346 | 90.8% | 92.8% |
-| kestrel | 947 | 72.0% | 68.7% |
-| mynah | 586 | 96.0% | 96.8% |
-| sunbird | 344 | 84.8% | 86.1% |
+| bulbul | 429 | 88.5% | 85.3% |
+| heron | 670 | 94.3% | 96.0% |
+| hornbill | 511 | 90.6% | 92.4% |
+| kestrel | 1,330 | 72.1% | 68.3% |
+| mynah | 847 | 95.9% | 96.2% |
+| sunbird | 522 | 85.1% | 86.2% |
 
-- Fitted concentrations (empirical Bayes): activity: supplier prior 54.8, cell prior at the search grid's edge (100,000); hotel: supplier prior 39.3, cell prior at the search grid's edge (100,000); ticket: supplier prior 106.9, cell prior at the search grid's edge (100,000); transfer: supplier prior 90.5, cell prior at the search grid's edge (100,000). A large cell prior means lead-time effects look the same for every supplier, so cells borrow heavily from their supplier (capped at the bookings that prior was estimated from).
+- Fitted concentrations (empirical Bayes): activity: supplier prior 54.8, cell prior at the search grid's edge (100,000); hotel: supplier prior 39.3, cell prior at the search grid's edge (100,000); ticket: supplier prior 90.5, cell prior at the search grid's edge (100,000); transfer: supplier prior 76.6, cell prior at the search grid's edge (100,000). A large cell prior means lead-time effects look the same for every supplier, so cells borrow heavily from their supplier (capped at the bookings that prior was estimated from).
 - The log comes from our own behaviour model, so this checks that the estimator recovers it from noisy, time-ordered data, not that real suppliers behave this way.
 
 ## Bundles (sightseeing, client in Deira, 2 adults, 21 days out)
@@ -71,67 +71,69 @@ Guardrails: agent saves ≥ 3%, TBO margin ≥ 4%, Remix Promise ≥ 95%, arrive
 
 | Multi-part packages | SAME Remix exists | Cheaper on True Price | Passes every guardrail | Package cheaper |
 |---|---|---|---|---|
-| 29 | 17 (59%) | 10 | **4 (14%)** | 7 |
+| 47 | 19 (40%) | 12 | **4 (9%)** | 7 |
 
 | Publishable Remix | Agent saves | TBO margin | Remix Promise (est.) | Secured in sandbox, seeds 1–1,000 | Suppliers |
 |---|---|---|---|---|---|
-| Old Dubai Street Food Tour · Private hotel pickup | ₹690 (4.0%) | ₹687 (4.1%) | 95.1% | 93.8% | hornbill, kestrel, mynah |
-| Helicopter Tour over Dubai · Private hotel pickup | ₹8,011 (11.9%) | ₹7,977 (13.5%) | 95.7% | 93.0% | bulbul, mynah, sunbird |
-| IMG Worlds of Adventure · Lunch | ₹750 (4.7%) | ₹746 (4.9%) | 97.6% | 96.1% | mynah, sunbird |
-| Ski Dubai · Lunch | ₹1,229 (7.2%) | ₹1,223 (7.8%) | 95.5% | 94.5% | bulbul, heron |
+| Disneyland Paris · Lunch | ₹1,002 (4.1%) | ₹997 (4.3%) | 99.7% | 99.4% | bulbul, sunbird |
+| Old Dubai Street Food Tour · Private hotel pickup | ₹707 (4.0%) | ₹704 (4.2%) | 95.8% | 93.8% | hornbill, kestrel, mynah |
+| Helicopter Tour over Dubai · Private hotel pickup | ₹6,984 (10.4%) | ₹6,953 (11.6%) | 97.3% | 95.7% | hornbill, mynah, sunbird |
+| IMG Worlds of Adventure · Lunch | ₹761 (4.8%) | ₹758 (5.0%) | 97.7% | 96.1% | mynah, sunbird |
 
-- Saving to the agent: avg 6.9%, range 4.0%–11.9%. TBO margin: avg 7.6%, range 4.1%–13.5%.
-- Remix Promise across all 17 buildable Remixes: min 82.9%, median 93.3%, max 97.6%.
+- Saving to the agent: avg 5.8%, range 4.0%–10.4%. TBO margin: avg 6.3%, range 4.2%–11.6%.
+- Remix Promise across all 19 buildable Remixes: min 83.0%, median 92.3%, max 99.7%.
 - **Estimated vs sandbox:** the sandbox secures fewer Remixes than the estimated Remix Promise (see the table). The estimate uses each supplier's fitted Promise and assumes parts fail independently; the sandbox draws from the world, where each attraction has its own demand volatility. We have not separated how much of the gap each explains, so read the Remix Promise as optimistic by about that much.
 
 Sandbox outcomes over seeds 1–1,000 (same draws), Remix vs its best package:
 
 | Product | Arm | Clean | Paid a rise | Part / offer failover | Unwound, package bought | Failed |
 |---|---|---|---|---|---|---|
+| Disneyland Paris · Lunch | Remix | 87.4% | 3.9% | 8.1% | 0.6% | 0.0% |
+| | Package | 71.5% | 5.6% | 22.9% | — | 0.0% |
 | Old Dubai Street Food Tour · Private hotel pickup | Remix | 75.9% | 8.1% | 9.8% | 6.2% | 0.0% |
 | | Package | 90.8% | 4.3% | 4.8% | — | 0.1% |
-| Helicopter Tour over Dubai · Private hotel pickup | Remix | 82.1% | 5.4% | 5.5% | 6.8% | 0.2% |
+| Helicopter Tour over Dubai · Private hotel pickup | Remix | 85.1% | 5.1% | 5.5% | 4.2% | 0.1% |
 | | Package | 76.0% | 14.9% | 8.5% | — | 0.6% |
 | IMG Worlds of Adventure · Lunch | Remix | 91.5% | 3.2% | 1.4% | 3.9% | 0.0% |
 | | Package | 73.3% | 7.8% | 18.9% | — | 0.0% |
-| Ski Dubai · Lunch | Remix | 84.0% | 2.4% | 8.1% | 5.5% | 0.0% |
-| | Package | 95.2% | 1.0% | 3.2% | — | 0.6% |
 
 **Where the package beats the Remix** (a strength to show: Remix never pretends):
 
-- Desert Safari, Lahbab Red Dunes · Sandboarding · Morning departure · Shared hotel pickup: package cheaper by ₹4,006 on True Price
-- Desert Safari, Lahbab Red Dunes · BBQ dinner · Private hotel pickup: package cheaper by ₹3,178 on True Price
-- Dhow Dinner Cruise, Dubai Creek · Buffet dinner · Shared hotel pickup: package cheaper by ₹371 on True Price
-- Dubai Fountain Boat Ride · Private hotel pickup: package cheaper by ₹1,590 on True Price
-- Global Village · Lunch: package cheaper by ₹78 on True Price
-- Dubai Miracle Garden · Lunch: package cheaper by ₹791 on True Price
-- Old Dubai Souks & Abra Walk · Private hotel pickup: package cheaper by ₹603 on True Price
+- Desert Safari, Lahbab Red Dunes · Sandboarding · Morning departure · Shared hotel pickup: package cheaper by ₹3,983 on True Price
+- Desert Safari, Lahbab Red Dunes · BBQ dinner · Private hotel pickup: package cheaper by ₹3,176 on True Price
+- Dhow Dinner Cruise, Dubai Creek · Buffet dinner · Shared hotel pickup: package cheaper by ₹389 on True Price
+- Dubai Fountain Boat Ride · Private hotel pickup: package cheaper by ₹1,612 on True Price
+- Global Village · Lunch: package cheaper by ₹86 on True Price
+- Dubai Miracle Garden · Lunch: package cheaper by ₹800 on True Price
+- Old Dubai Souks & Abra Walk · Private hotel pickup: package cheaper by ₹636 on True Price
 
 **Cheaper, but blocked by a guardrail:**
 
-- Aquaventure Waterpark, Atlantis · Shared hotel pickup: Remix Promise 93.8%, below the 95% guardrail
-- Aquaventure Waterpark, Atlantis · Lunch: agent saves 2.7%, below the 3% guardrail; TBO margin 2.8%, below the 4% guardrail
-- Dubai Aquarium & Underwater Zoo · Shared hotel pickup: Remix Promise 85.1%, below the 95% guardrail
-- Dubai Aquarium & Underwater Zoo · Lunch: TBO margin 3.6%, below the 4% guardrail; Remix Promise 93.9%, below the 95% guardrail
-- IMG Worlds of Adventure · Shared hotel pickup: Remix Promise 91.5%, below the 95% guardrail
-- Ski Dubai · Shared hotel pickup: Remix Promise 82.9%, below the 95% guardrail
+- Aquaventure Waterpark, Atlantis · Shared hotel pickup: Remix Promise 93.4%, below the 95% guardrail
+- Aquaventure Waterpark, Atlantis · Lunch: agent saves 2.8%, below the 3% guardrail; TBO margin 2.8%, below the 4% guardrail
+- Dubai Aquarium & Underwater Zoo · Shared hotel pickup: Remix Promise 84.6%, below the 95% guardrail
+- Dubai Aquarium & Underwater Zoo · Lunch: TBO margin 3.4%, below the 4% guardrail; Remix Promise 92.3%, below the 95% guardrail
+- IMG Worlds of Adventure · Shared hotel pickup: Remix Promise 91.6%, below the 95% guardrail
+- Parc Astérix · Lunch: TBO margin 3.3%, below the 4% guardrail; Remix Promise 90.5%, below the 95% guardrail
+- Ski Dubai · Shared hotel pickup: Remix Promise 83.0%, below the 95% guardrail
+- Ski Dubai · Lunch: Remix Promise 94.5%, below the 95% guardrail
 
-**No valid assembly (first reason):** no supplier sells a ticket with the same DNA on its own (6); transfer rate is package-only (4); no outbound transfer fits the 15:30 slot (1); no outbound transfer fits the 15:00 slot (1)
+**No valid assembly (first reason):** no supplier sells a ticket with the same DNA on its own (12); no transfer to this meeting point (9); transfer rate is package-only (4); ticket rate is package-only (1); no outbound transfer fits the 15:30 slot (1); no outbound transfer fits the 15:00 slot (1)
 
-**Pessimistic preset** (transfers +30%, part failures ×1.5): 2 of 29 pass (helicopter-g1, img-worlds-g1).
+**Pessimistic preset** (transfers +30%, part failures ×1.5): 3 of 47 pass (disneyland-g1, helicopter-g1, img-worlds-g1).
 
-**By client zone** (passes every guardrail): deira 4, bur-dubai 5, downtown 5, marina 3, palm 4, dxb 5.
+**By client zone** (passes every guardrail): deira 4, bur-dubai 4, downtown 5, marina 3, palm 4, dxb 4.
 
-**Gap Remixes** (agents search for it, nobody sells it): 78 searched-for gaps (≥ 10 searches in 90 days), 18 pass every guardrail against booking the pieces separately, 38 blocked. Most searched:
+**Gap Remixes** (agents search for it, nobody sells it): 78 searched-for gaps (≥ 10 searches in 90 days), 17 pass every guardrail against booking the pieces separately, 39 blocked. Most searched:
 
-- Dubai Dolphinarium · Standard seat · Private hotel pickup: 86 searches, agent saves 4.9%, TBO margin 5.2%
+- Dubai Dolphinarium · Standard seat · Private hotel pickup: 86 searches, agent saves 5.0%, TBO margin 5.2%
 - Dubai Aquarium & Underwater Zoo · Private hotel pickup: 57 searches, agent saves 4.1%, TBO margin 4.2%
-- Abu Dhabi City Tour & Sheikh Zayed Grand Mosque · Private hotel pickup: 54 searches, agent saves 5.8%, TBO margin 6.1%
+- Abu Dhabi City Tour & Sheikh Zayed Grand Mosque · Private hotel pickup: 54 searches, agent saves 5.6%, TBO margin 5.9%
 - Global Village · Private hotel pickup: 53 searches, agent saves 5.2%, TBO margin 5.5%
 - Global Village · Lunch · Private hotel pickup: 53 searches, agent saves 5.0%, TBO margin 5.2%
-- Jumeirah Mosque Guided Visit · Guide · Private hotel pickup: 51 searches, agent saves 5.5%, TBO margin 5.8%
+- Al Fahidi Historical Neighbourhood · Private hotel pickup: 45 searches, agent saves 8.3%, TBO margin 9.0%
 
-**Connected Trip** (golden-case hotel + DXB cars + best tour Remix): blocked; agent saves 8.3%, TBO margin 9.1%, Trip Promise 92.9%. Trip Promise 92.9%, below the 95% guardrail.
+**Connected Trip** (golden-case hotel + DXB cars + best tour Remix): blocked; agent saves 7.2%, TBO margin 7.8%, Trip Promise 95.0%. Trip Promise 95.0%, below the 95% guardrail.
 
 
 ## Supplier naming: short codes and rate sheets (data/naming.py, synthetic)
@@ -140,7 +142,7 @@ Suppliers write one hotel as "Hilton Garden Inn Dubai Deira" and "HGI Dubai Deir
 
 | Slice | Items | Precision | Recall | False merges | Missed pairs | Left on their own |
 |---|---|---|---|---|---|---|
-| short-code listings, all | 49 | 1.000 | 0.961 | 0 | 7 | 0 |
+| short-code listings, all | 49 | 1.000 | 0.978 | 0 | 4 | 0 |
 | short-code listings, held out | 1 | 1.000 | 1.000 | 0 | 0 | 0 |
 | room names carrying the hotel's name | 93 | 1.000 | 0.975 | 0 | 6 | — |
 
@@ -150,50 +152,50 @@ Suppliers write one hotel as "Hilton Garden Inn Dubai Deira" and "HGI Dubai Deir
 
 ## Mapping v2: room model, Rate DNA, tour model (all LightGBM or rules; 0 LLM tokens)
 
-**Rooms.** 37,453 room pairs inside predicted hotels (5,355 truly the same room); 32,169 blocked by never-merge rules (different stated tier, bed or view; one supplier lists both). Model scores are out-of-fold, grouped by hotel.
+**Rooms.** 52,500 room pairs inside predicted hotels (7,588 truly the same room); 44,995 blocked by never-merge rules (different stated tier, bed or view; one supplier lists both). Model scores are out-of-fold, grouped by hotel.
 
 | Room mapping | Precision | Recall | False merges | Missed |
 |---|---|---|---|---|
-| Parser alone | 1.000 | 0.991 | 0 | 50 |
-| Model alone (p ≥ 0.9) | 1.000 | 0.968 | 2 | 169 |
-| **Parser + model (served)** | 1.000 | 0.991 | 0 | 50 |
+| Parser alone | 1.000 | 0.993 | 0 | 50 |
+| Model alone (p ≥ 0.9) | 1.000 | 0.976 | 2 | 181 |
+| **Parser + model (served)** | 1.000 | 0.993 | 0 | 50 |
 
 - Names the parser can't read (only the hotel's name, e.g. "RBR Room"): 14. Auto-attached by the model: 0; sent to a person with the model's pick: 13, and that pick is right for **13 of 13**.
-- Top signals: name_fuzz 82%, bed_rel 10%, tier_rel 6%, char_sim 1%. Scoring cost: 0.69 µs per pair on a laptop CPU.
+- Top signals: name_fuzz 83%, bed_rel 10%, tier_rel 5%, char_sim 0%. Scoring cost: 0.73 µs per pair on a laptop CPU.
 - Missed pairs left are rooms in hotels the hotel matcher split, plus unread names waiting for a person.
 
-**Rate DNA.** 7,763 offers (12 distinct rate texts) read from text alone: board 100.0%, refundable or not 100.0%, cancellation window 100.0% correct vs the feed's structured fields. Window stated in the text for 876 refundable offers; taken from the supplier contract for 2,636 ("Free Cancellation" with no window). The app prices offers on these read terms.
+**Rate DNA.** 11,144 offers (12 distinct rate texts) read from text alone: board 100.0%, refundable or not 100.0%, cancellation window 100.0% correct vs the feed's structured fields. Window stated in the text for 1,226 refundable offers; taken from the supplier contract for 3,792 ("Free Cancellation" with no window). The app prices offers on these read terms.
 
-**Tours.** 503 listing pairs compared (same attraction only, vs 14,028 without blocking); 132 truly the same product.
+**Tours.** 850 listing pairs compared (same attraction only, vs 43,660 without blocking); 226 truly the same product.
 
 | Tour grouping | Precision | Recall | False merges | Missed |
 |---|---|---|---|---|
-| Tour DNA v2 rules | 1.000 | 0.992 | 0 | 1 |
-| Model alone (p ≥ 0.9) | 1.000 | 0.932 | 0 | 9 |
-| **Rules + model (served)** | 1.000 | 0.992 | 0 | 1 |
+| Tour DNA v2 rules | 1.000 | 0.996 | 0 | 1 |
+| Model alone (p ≥ 0.9) | 1.000 | 0.982 | 0 | 4 |
+| **Rules + model (served)** | 1.000 | 1.000 | 0 | 0 |
 
 - New DNA fields: group (private / small group / shared), guide language, more time slots; "private car" now reads as a private hotel transfer.
-- Listings the rules kept apart: 1; auto-joined 0, sent to a person with the model's pick 1 (pick right: 1).
-- Top signals: level_price_gap 48%, title_fuzz 31%, pickup_rel 15%, meals_rel 2%.
-- Speed: catalogue copied into 10,080 listings across cities: rules 56.2 ms and model 106.3 ms per 1,000 listings (30,180 pairs scored instead of 50,798,160).
+- Listings the rules kept apart: 1; auto-joined 1, sent to a person with the model's pick 0 (pick right: 1).
+- Top signals: title_fuzz 63%, level_price_gap 21%, pickup_rel 14%, option_rel 1%.
+- Speed: catalogue copied into 17,760 listings across cities: rules 62.8 ms and model 101 ms per 1,000 listings (51,000 pairs scored instead of 157,699,920).
 
 Labels for training and scoring are the generator's answers; the same caveat as above applies (we wrote both sides).
 
 ## Things to do: learned sightseeing ranking (discover/, synthetic browsing sessions)
 
-16,000 agent sessions over 120 days (78% booked a tour); 68 products (Variant DNA groups, so a product's bookings add up across suppliers). Time split: train on bookings in days -60..-25 with features from days -120..-60; test on bookings in the last 25 days with features from days -85..-25.
-3,501 training sessions, 2,709 test sessions; every product in the city is a candidate in each.
+25,000 agent sessions over 120 days (75% booked a tour); 122 products (Variant DNA groups, so a product's bookings add up across suppliers). Time split: train on bookings in days -60..-25 with features from days -120..-60; test on bookings in the last 25 days with features from days -85..-25.
+5,456 training sessions, 4,116 test sessions; every product in the city is a candidate in each.
 
 | Ordering | NDCG@10 | Booked product in top 10 | in top 3 | MRR | Median rank |
 |---|---|---|---|---|---|
-| **Canon (LightGBM LambdaRank)** | 0.362 | 62.3% | 37.2% | 0.300 | 6 |
-| Most booked (last 60 days) | 0.314 | 55.9% | 31.3% | 0.259 | 8 |
-| Cheapest first | 0.128 | 28.2% | 6.5% | 0.115 | 18 |
-| Best rated | 0.057 | 11.9% | 6.1% | 0.067 | 25 |
+| **Canon (LightGBM LambdaRank)** | 0.367 | 64.0% | 36.0% | 0.300 | 6 |
+| Most booked (last 60 days) | 0.321 | 57.9% | 30.9% | 0.263 | 8 |
+| Cheapest first | 0.125 | 27.4% | 8.9% | 0.116 | 18 |
+| Best rated | 0.080 | 19.8% | 4.8% | 0.072 | 28 |
 
-NDCG@10 by client type: family 0.393 vs cheapest first 0.153; couple 0.339 vs cheapest first 0.049; friends 0.399 vs cheapest first 0.143; solo 0.237 vs cheapest first 0.206.
+NDCG@10 by client type: family 0.399 vs cheapest first 0.152; couple 0.348 vs cheapest first 0.072; friends 0.366 vs cheapest first 0.120; solo 0.309 vs cheapest first 0.189.
 
-Top features by gain: demand 40%, party_lift 22%, log_km 11%, market_demand 9%, attraction_demand 5%, party 2%.
+Top features by gain: demand 41%, party_lift 23%, log_km 10%, market_demand 6%, attraction_demand 6%, price_vs_attraction 2%.
 
 - The sessions come from our own behaviour model (data/discovery_log.py; the ranker never reads its parameters), so this shows the method recovers what drives bookings from noisy, time-ordered logs. It does not show what real agents prefer.
 - The served page also caps each attraction at 2 products in the top 10; the numbers above are for the raw model order.

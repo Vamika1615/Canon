@@ -13,7 +13,7 @@ import re
 import threading
 from functools import lru_cache
 
-from samesame import store
+from samesame import city, store
 from samesame.catalogue import imports as I
 from samesame.ingest import sheet as S
 
@@ -43,17 +43,83 @@ def _matching_view(imported: dict) -> dict[str, dict]:
     return {k: {**h, "rooms": [{"id": r["id"], "name": r["name"], "code": r["code"]} for r in h["rooms"]]} for k, h in imported.items()}
 
 
-def resolve(m: dict, res: dict, dec: dict, imported: dict) -> list[dict]:
-    """Every hotel of one import with its final target and room mapping, decisions applied."""
+# ------------------------------------------------------------------ what people taught (aliases)
+def learned(dec: dict) -> dict:
+    """Aliases learned from people's decisions, per supplier, so the next sheet doesn't ask again:
+      hotel[(supplier, name_key)]           -> {value, import_id, rejected}: "HGI Dubai Marina" is this catalogue hotel
+      room[(supplier, hotel_id, room_key)]  -> {value, import_id}: at this hotel, "SUP KG" is this room
+      pattern[(supplier, room_key)]         -> {tier, bed, view, import_id}: this supplier's "SUP KG" means Superior King, any hotel
+      rejected[(supplier, name_key)]        -> catalogue hotels a person said it is NOT
+    Built from the decision log, so undoing a decision forgets what it taught. Nothing here retrains a model."""
+    out = {"hotel": {}, "room": {}, "pattern": {}, "rejected": {}}
+    metas, results = {}, {}
+    for (iid, sid, kind, room), d in sorted(dec.items(), key=lambda kv: kv[1]["audit_id"]):
+        try:
+            m = metas.setdefault(iid, I.meta(iid))
+            res = results.setdefault(iid, I.result(iid))
+        except Exception:
+            continue
+        h = next((h for h in res["hotels"] if h["sheet_id"] == sid), None)
+        if not h:
+            continue
+        sup, nk = m["supplier"].strip().lower(), S.name_key(h["name"])
+        if kind == "hotel":
+            cands = [c["cluster_id"] for c in h["candidates"]]
+            out["rejected"].setdefault((sup, nk), set()).update(c for c in cands if c != d["value"])
+            if d["value"] != "new":
+                out["hotel"][(sup, nk)] = {"value": d["value"], "import_id": iid}
+                out["rejected"][(sup, nk)].discard(d["value"])
+            continue
+        hd = dec.get((iid, sid, "hotel", None))
+        target = hd["value"] if hd else (h["candidates"][0]["cluster_id"] if h["decision"] == "matched" and h["candidates"] else None)
+        if not target or target == "new" or d["value"] == "new":
+            continue
+        rk = S.room_key(room)
+        out["room"][(sup, target, rk)] = {"value": d["value"], "import_id": iid}
+        r = next((r for r in S.canonical_rooms(target) if r["room_id"] == d["value"]), None) if not target.startswith("ih-") else None
+        if r:
+            out["pattern"][(sup, rk)] = {"tier": r["tier"], "bed": r["bed"], "view": r["view"], "import_id": iid}
+    return out
+
+
+def _learned_room(L: dict, sup: str, target: dict, raw: str) -> dict | None:
+    rk = S.room_key(raw)
+    if a := L["room"].get((sup, target["cluster_id"], rk)):
+        return {"status": "mapped", "room_id": a["value"], "why": f"a person mapped '{raw}' to this room before ({a['import_id']})", "learned": True}
+    if target["kind"] == "inventory" and (pt := L["pattern"].get((sup, rk))):
+        same = [r for r in S.canonical_rooms(target["cluster_id"]) if (r["tier"], r["bed"], r["view"]) == (pt["tier"], pt["bed"], pt["view"])]
+        if len(same) == 1:
+            return {"status": "mapped", "room_id": same[0]["room_id"], "room": same[0]["name"], "learned": True,
+                    "why": f"this supplier's '{raw}' was confirmed as {pt['tier']} {pt['bed']}{' ' + pt['view'] + ' view' if pt['view'] else ''} at another hotel ({pt['import_id']})"}
+    return None
+
+
+def resolve(m: dict, res: dict, dec: dict, imported: dict, L: dict | None = None) -> list[dict]:
+    """Every hotel of one import with its final target and room mapping, decisions applied, then what people taught before."""
     out = []
     view = _matching_view(imported)
+    L = L if L is not None else learned(dec)
+    sup = m["supplier"].strip().lower()
     for h in res["hotels"]:
         top = h["candidates"][0] if h["candidates"] else None
         d = dec.get((m["id"], h["sheet_id"], "hotel", None))
+        nk = S.name_key(h["name"])
+        alias = L["hotel"].get((sup, nk))
+        if alias and alias["import_id"] == m["id"]:
+            alias = None
+        rejected = L["rejected"].get((sup, nk), set()) if not d else set()
+        learned_note = None
         if d:
             v = d["value"]
             target = (None if v == "new" else {"kind": "imported" if v.startswith("ih-") else "inventory", "cluster_id": v})
             final, by_person = ("new" if v == "new" else "target"), True
+        elif alias and (alias["value"] in imported or not alias["value"].startswith("ih-")):
+            v = alias["value"]
+            target, final, by_person = {"kind": "imported" if v.startswith("ih-") else "inventory", "cluster_id": v}, "target", False
+            learned_note = f"a person matched this supplier's '{h['name']}' to this hotel before ({alias['import_id']})"
+        elif h["decision"] == "matched" and top["cluster_id"] in rejected:
+            target, final, by_person = None, None, False                       # a person said it is not this hotel: ask again
+            learned_note = "a person said before that it is not " + (top.get("name") or top["cluster_id"])
         elif h["decision"] == "matched":
             target, final, by_person = {"kind": top["kind"], "cluster_id": top["cluster_id"]}, "target", False
         elif h["decision"] == "new":
@@ -70,6 +136,11 @@ def resolve(m: dict, res: dict, dec: dict, imported: dict) -> list[dict]:
                 mapped = {**r, "status": "person" if r["status"] != "new" else "new"}
             else:
                 mapped = {**r, **S.map_room(r["raw"], r.get("code"), target, names, view)}
+                if target and mapped["status"] != "mapped" and not rd and (lr := _learned_room(L, sup, target, r["raw"])):
+                    mapped.update(lr)
+                    if mapped.get("room") is None or "room" not in lr:
+                        opts = {o["room_id"]: o["name"] for o in S.room_options(target, view)}
+                        mapped["room"] = opts.get(mapped["room_id"], mapped["room_id"])
             if rd:
                 mapped.update(status="new" if rd["value"] == "new" else "mapped", room_id=None if rd["value"] == "new" else rd["value"],
                               why="decided by a person", decided=True, audit_id=rd["audit_id"])
@@ -78,7 +149,7 @@ def resolve(m: dict, res: dict, dec: dict, imported: dict) -> list[dict]:
                     mapped["room"] = opts.get(mapped["room_id"], mapped["room_id"])
             rooms.append(mapped)
         out.append({"sheet_id": h["sheet_id"], "name": h["name"], "hotel": h, "final": final, "target": target, "by_person": by_person,
-                    "audit_id": d["audit_id"] if d else None, "rooms": rooms, "options": S.room_options(target, view) if target else []})
+                    "learned": learned_note, "audit_id": d["audit_id"] if d else None, "rooms": rooms, "options": S.room_options(target, view) if target else []})
     return out
 
 
@@ -88,13 +159,14 @@ def state() -> dict:
         if _CACHE["stamp"] == stamp:
             return _CACHE["state"]
         dec = I.decisions()
+        L = learned(dec)
         metas = sorted([m for m in I.list_meta() if m["status"] == "applied"], key=lambda m: m["applied_at"] or m["uploaded_at"])
         imported: dict[str, dict] = {}
         attached: dict[str, list] = {}
         resolved: dict[str, list] = {}
         for m in metas:
             res = I.result(m["id"])
-            rs = resolve(m, res, dec, imported)
+            rs = resolve(m, res, dec, imported, L)
             resolved[m["id"]] = rs
             for rh in rs:
                 if rh["final"] is None:
@@ -104,6 +176,7 @@ def state() -> dict:
                 if rh["final"] == "new":
                     hid = _ih(m["id"], h["sheet_id"])
                     rec = imported.setdefault(hid, {"id": hid, "kind": "imported", "name": h["name"], "address": h["address"], "phone": h["phone"],
+                                                    "city": h.get("city"),
                                                     "lat": h["lat"], "lng": h["lng"], "star": h["star"], "source": m["file"], "sources": [],
                                                     "rooms": [], "rates": [], "conditions": [], "created_by": m["id"]})
                     _attach_imported(rec, rh, src)
@@ -159,7 +232,7 @@ def _attach_imported(rec: dict, rh: dict, src: dict):
 # ------------------------------------------------------------------ what the API serves
 def for_matching(exclude: str | None = None) -> list[dict]:
     """Hotels earlier imports created, in the shape ingest() matches against."""
-    return [{"id": h["id"], "name": h["name"], "lat": h["lat"], "lng": h["lng"], "phone": h["phone"], "address": h["address"],
+    return [{"id": h["id"], "name": h["name"], "lat": h["lat"], "lng": h["lng"], "phone": h["phone"], "address": h["address"], "city": h.get("city"),
              "source": h["source"], "rooms": [{"id": r["id"], "name": r["name"], "code": r["code"]} for r in h["rooms"]]}
             for h in state()["imported"].values() if h["created_by"] != exclude]
 
@@ -167,6 +240,8 @@ def for_matching(exclude: str | None = None) -> list[dict]:
 def import_view(import_id: str) -> dict:
     """An import with decisions applied, for the import page (rates summarised, not listed)."""
     m = I.meta(import_id)
+    if m.get("kind", "hotels") != "hotels":
+        raise I.ImportError_("No such hotel import (this is a sightseeing sheet).")
     res = I.result(import_id)
     st = state()
     rs = st["resolved"].get(import_id) or resolve(m, res, st["decisions"], st["imported"])
@@ -181,12 +256,16 @@ def import_view(import_id: str) -> dict:
                      "name": inventory_name(t["cluster_id"]) if t["kind"] == "inventory" else st["imported"].get(t["cluster_id"], {}).get("name")}
         else:
             final = None
-        hotels.append({**{k: v for k, v in h.items() if k != "rates"}, "rooms": rh["rooms"], "options": rh["options"] or h.get("options", []),
-                       "final": final, "by_person": rh["by_person"], "audit_id": rh["audit_id"],
+        hotels.append({**{k: v for k, v in h.items() if k != "rates"}, "city": h.get("city") or city_of_sheet_hotel(h), "rooms": rh["rooms"], "options": rh["options"] or h.get("options", []),
+                       "final": final, "by_person": rh["by_person"], "audit_id": rh["audit_id"], "learned": rh.get("learned"),
                        "rate_plans": sorted({x["plan"] for x in h["rates"]}), "seasons": len({(x["season_from"], x["season_to"]) for x in h["rates"]})})
     rooms = [r for h in hotels for r in h["rooms"]]
     waiting = sum(h["final"] is None for h in hotels) + sum(r["status"] == "person" for h in hotels if h["final"] for r in h["rooms"])
-    return {"meta": m, **{k: v for k, v in res.items() if k != "hotels"}, "hotels": hotels,
+    by_city: dict[str, int] = {}
+    for h in hotels:
+        by_city[h["city"]] = by_city.get(h["city"], 0) + 1
+    cities = [{"id": c, "name": city.profile(c).NAME, "hotels": n} for c, n in sorted(by_city.items(), key=lambda kv: -kv[1])]
+    return {"meta": m, **{k: v for k, v in res.items() if k != "hotels"}, "hotels": hotels, "cities": cities,
             "progress": {"hotels_resolved": sum(h["final"] is not None for h in hotels), "hotels": len(hotels),
                          "rooms_resolved": sum(r["status"] != "person" for r in rooms), "rooms": len(rooms), "waiting": waiting}}
 
@@ -215,20 +294,30 @@ def pending() -> list[dict]:
     return items
 
 
-def hotels(q: str | None = None, source: str | None = None) -> dict:
+def city_of_sheet_hotel(h: dict) -> str:
+    """A hotel only a supplier sheet knows: its coordinates if the sheet had them, else a city named in its city column,
+    address or name, else the home city."""
+    if h.get("lat") is not None and h.get("lng") is not None:
+        return city.of_point(h["lat"], h["lng"])
+    return city.find(" ".join(str(h.get(k) or "") for k in ("city", "address", "name"))) or city.ID
+
+
+def hotels(q: str | None = None, source: str | None = None, city_id: str | None = None) -> dict:
     s = store.get()
     st = state()
     items = []
     for cid, ls in s.listings_of.items():
         sheets = st["attached"].get(cid, [])
-        items.append({"id": cid, "kind": "inventory", "name": inventory_name(cid), "star": next((l["star"] for l in ls if l["star"]), None),
+        items.append({"id": cid, "kind": "inventory", "name": inventory_name(cid), "city": city.of_point(ls[0]["lat"], ls[0]["lng"]), "star": next((l["star"] for l in ls if l["star"]), None),
                       "suppliers": sorted({l["supplier_id"].title() for l in ls}), "listings": len(ls),
                       "sheets": sorted({x["supplier"] for x in sheets}), "rooms": len(S.canonical_rooms(cid)),
                       "rates": sum(len(x["rates"]) for x in sheets), "offers": len(s.offers_of.get(cid, [])), "lat": ls[0]["lat"], "lng": ls[0]["lng"]})
     for h in st["imported"].values():
-        items.append({"id": h["id"], "kind": "imported", "name": h["name"], "star": h["star"], "suppliers": [], "listings": 0,
+        items.append({"id": h["id"], "kind": "imported", "name": h["name"], "city": city_of_sheet_hotel(h), "star": h["star"], "suppliers": [], "listings": 0,
                       "sheets": sorted({x["supplier"] for x in h["sources"]}), "rooms": len(h["rooms"]), "rates": len(h["rates"]), "offers": 0,
                       "lat": h["lat"], "lng": h["lng"]})
+    if city_id:
+        items = [i for i in items if i["city"] == city_id]
     total = len(items)
     if q:
         k = re.sub(r"[^a-z0-9]+", " ", q.lower()).strip()
@@ -244,11 +333,45 @@ def hotels(q: str | None = None, source: str | None = None) -> dict:
                        "listings": len(s.listings)}}
 
 
+# ------------------------------------------------------------------ rate versions
+def versioned(rates: list[dict], applied: list[dict], today: str | None = None) -> list[dict]:
+    """Every rate with a status, nothing deleted:
+      current      the latest applied sheet's rate for this supplier, room, plan, board, occupancy and dates
+      superseded   a later applied sheet from the same supplier quotes the same rate again (superseded_by: that import)
+      expired      current, but its end date has passed
+    A later sheet that quotes different dates (February instead of January) supersedes nothing: both stay current."""
+    from datetime import date
+    today = today or date.today().isoformat()
+    order = {m["id"]: i for i, m in enumerate(applied)}
+    key = lambda r: (r.get("source_supplier", "").lower(), r.get("room_id") or S.room_key(r.get("room_name") or r.get("room") or ""),  # noqa: E731
+                     r.get("plan"), r.get("meal"), r.get("occupancy"), r.get("season_from"), r.get("season_to"), r.get("days"))
+    latest: dict = {}
+    for r in rates:
+        k, o = key(r), order.get(r.get("import_id"), -1)
+        if k not in latest or o > latest[k][0]:
+            latest[k] = (o, r.get("import_id"))
+    out = []
+    for r in rates:
+        o, by = latest[key(r)]
+        if order.get(r.get("import_id"), -1) < o:
+            out.append({**r, "status": "superseded", "superseded_by": by})
+        elif r.get("season_to") and r["season_to"] < today:
+            out.append({**r, "status": "expired"})
+        else:
+            out.append({**r, "status": "current"})
+    return out
+
+
+def _counts(rates: list[dict]) -> dict:
+    return {k: sum(r["status"] == k for r in rates) for k in ("current", "superseded", "expired")}
+
+
 def hotel(hid: str) -> dict | None:
     st = state()
     if hid in st["imported"]:
         h = st["imported"][hid]
-        return {**h, "plans": sorted({x["plan"] for x in h["rates"]})}
+        rates = versioned(h["rates"], st["applied"])
+        return {**h, "rates": rates, "rate_versions": _counts(rates), "plans": sorted({x["plan"] for x in h["rates"]})}
     s = store.get()
     if hid not in s.listings_of:
         return None
@@ -259,8 +382,8 @@ def hotel(hid: str) -> dict | None:
         for r in x["rates"]:
             if r["room_id"] and not any(rr["id"] == r["room_id"] for rr in rooms):
                 rooms.append({"id": r["room_id"], "name": r["room_name"], "code": r.get("code"), "sources": [x["supplier"]], "from_sheet": True})
-    rates = [r for x in sheets for r in x["rates"]]
-    return {"id": hid, "kind": "inventory", "name": inventory_name(hid), "sources": [{k: v for k, v in x.items() if k not in ("rates", "rooms", "conditions")}
+    rates = versioned([r for x in sheets for r in x["rates"]], st["applied"])
+    return {"id": hid, "kind": "inventory", "name": inventory_name(hid), "rate_versions": _counts(rates), "sources": [{k: v for k, v in x.items() if k not in ("rates", "rooms", "conditions")}
                                                                                        for x in sheets],
             "suppliers": sorted({l["supplier_id"].title() for l in s.listings_of[hid]}), "rooms": rooms, "rates": rates,
             "conditions": [{**c, "source_supplier": x["supplier"]} for x in sheets for c in x["conditions"]],

@@ -1,6 +1,6 @@
 import { ArrowRight, Check, ChevronDown, Download, FileSpreadsheet, Loader2, RefreshCw, Repeat2, RotateCcw, Trash2, Undo2, Upload, UserRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { ImportHotel, ImportMeta, ImportRoom, ImportSample, ImportView } from "@/contracts";
 import { getJSON } from "@/lib/api";
 import { usePresenterAction } from "@/lib/presenter";
@@ -9,19 +9,26 @@ import { ErrorState, Loading } from "@/components/States";
 import { LAYOUT_LABEL, StatusPill, Terms } from "@/components/RateGrid";
 import { Tip, cn } from "@/components/ui";
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
+export async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.detail ?? `${r.status} ${r.statusText}`);
   return body as T;
 }
-const post = <T,>(url: string, json?: unknown) => call<T>(url, { method: "POST", headers: json ? { "Content-Type": "application/json" } : undefined, body: json ? JSON.stringify(json) : undefined });
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export const post = <T,>(url: string, json?: unknown) => call<T>(url, { method: "POST", headers: json ? { "Content-Type": "application/json" } : undefined, body: json ? JSON.stringify(json) : undefined });
+/** One door for every sheet: the server reads the headers and says whether it was a hotel or a sightseeing sheet. */
+export async function importAny(f: File, supplier: string): Promise<{ kind: "hotels" | "tours"; created: boolean; id: string }> {
+  const fd = new FormData(); fd.append("file", f); if (supplier) fd.append("supplier", supplier);
+  return call("/api/import", { method: "POST", body: fd });
+}
+export const importPath = (r: { kind: "hotels" | "tours"; id: string }) => `/import/${r.kind}?id=${encodeURIComponent(r.id)}`;
+export const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const money = (n: number | null, cur: string | null) => n == null ? "—" : `${cur === "USD" ? "$" : cur === "INR" ? "₹" : ""}${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 /** The heart of Canon: a supplier's rate sheet in, a clean catalogue out. */
 export default function ImportPage() {
   const [params, setParams] = useSearchParams();
+  const nav = useNavigate();
   const [list, setList] = useState<{ imports: ImportMeta[]; samples: ImportSample[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,17 +41,22 @@ export default function ImportPage() {
     setBusy(true); setErr(null);
     try { const r = await p; await refresh(); select(r.import.meta.id); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }, [refresh, select]);
-  const upload = (f: File, supplier: string) => { const fd = new FormData(); fd.append("file", f); if (supplier) fd.append("supplier", supplier); run(call("/api/imports", { method: "POST", body: fd })); };
+  const upload = async (f: File, supplier: string) => {
+    setBusy(true); setErr(null);
+    try { const r = await importAny(f, supplier); if (r.kind === "tours") nav(importPath(r)); else { await refresh(); select(r.id); } }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
   const sample = useCallback((name: string) => run(post(`/api/imports/samples/${name}`)), [run]);
   usePresenterAction(useCallback(() => sample("plover"), [sample]));
 
   return (
     <div className="mx-auto max-w-[1400px] px-8 pb-16 pt-8">
-      <PageHeader title="Import supplier sheets"
-        subtitle="Drop in a supplier's rate sheet, whatever its layout. Canon reads every hotel, room, season and rate, matches them to your catalogue, and asks a person only when it isn't sure." />
+      <PageHeader title="Import hotel sheets" right={<ImportKind kind="hotels" />}
+        subtitle="Drop in a supplier's hotel rate sheet, whatever its layout. Canon reads every hotel, room, season and rate, matches them to your catalogue, and asks a person only when it isn't sure." />
       <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="space-y-6 lg:sticky lg:top-[132px] lg:self-start">
-          <UploadBox busy={busy} onUpload={upload} />
+          <UploadBox busy={busy} onUpload={upload} title="Drop a supplier sheet here"
+            hint="Hotel rate sheets in any layout, or a sightseeing sheet: Canon tells which from the headers. One sheet can cover several cities." />
           {list && (
             <div>
               <div className="text-xs font-semibold uppercase tracking-wide text-ink-mute">No sheet handy? Try a sample</div>
@@ -71,7 +83,19 @@ export default function ImportPage() {
   );
 }
 
-function UploadBox({ busy, onUpload }: { busy: boolean; onUpload: (f: File, supplier: string) => void }) {
+/** Hotel sheets and sightseeing sheets are imported separately: one switch at the top of both import pages. */
+export function ImportKind({ kind }: { kind: "hotels" | "tours" }) {
+  return (
+    <div className="inline-flex rounded-full border border-paper-line bg-paper p-1 text-sm">
+      {([["hotels", "Hotel sheets", "/import/hotels"], ["tours", "Sightseeing sheets", "/import/tours"]] as const).map(([k, l, to]) => (
+        <Link key={k} to={to} className={cn("rounded-full px-4 py-1.5 font-medium", kind === k ? "bg-accent-700 text-white" : "text-ink-soft hover:text-ink")}>{l}</Link>
+      ))}
+    </div>
+  );
+}
+
+export function UploadBox({ busy, onUpload, title = "Drop a hotel rate sheet here", hint = "CSV or Excel. Price grids, one-row-per-rate sheets and multi-tab workbooks all work." }:
+  { busy: boolean; onUpload: (f: File, supplier: string) => void; title?: string; hint?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
   const [supplier, setSupplier] = useState("");
@@ -80,8 +104,8 @@ function UploadBox({ busy, onUpload }: { busy: boolean; onUpload: (f: File, supp
       onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) onUpload(f, supplier); }}
       className={cn("rounded-2xl border-2 border-dashed bg-paper p-5 transition-colors", drag ? "border-sun-500 bg-sun-50" : "border-paper-line")}>
       <FileSpreadsheet className="h-8 w-8 text-accent-500" />
-      <div className="mt-2 font-semibold">Drop a rate sheet here</div>
-      <div className="text-sm text-ink-mute">CSV or Excel. Price grids, one-row-per-rate sheets and multi-tab workbooks all work.</div>
+      <div className="mt-2 font-semibold">{title}</div>
+      <div className="text-sm text-ink-mute">{hint}</div>
       <input value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="Supplier name (optional)"
         className="mt-3 w-full rounded-lg border border-paper-line bg-paper px-3 py-1.5 text-sm" />
       <input ref={input} type="file" accept=".csv,.xlsx,.xlsm,.txt" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onUpload(f, supplier); e.target.value = ""; }} />
@@ -184,6 +208,7 @@ function ImportDetail({ id, onChange }: { id: string; onChange: () => void }) {
           <span className="rounded-full bg-sky-100 px-2.5 py-1 font-medium text-accent-700">{v.currency ?? "currency not stated"}</span>
           {v.tabs.filter((t) => t.layout).map((t) => <span key={t.tab} className="rounded-full border border-paper-line px-2.5 py-1 text-ink-soft">tab “{t.tab}”{t.rates ? ` · ${t.rates.toLocaleString("en-IN")} rates` : ""}</span>)}
         </div>
+        {v.sheet?.column_how && Object.keys(v.sheet.column_how).length > 0 && <ColumnMap sheet={v.sheet} onTaught={() => act("recheck")} />}
         {v.warnings.length > 0 && <ul className="mt-3 space-y-1 rounded-xl bg-warn-50 px-4 py-2 text-sm text-warn-500">{v.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
         <div className="mt-5 grid grid-cols-2 gap-4 border-t border-paper-line pt-5 md:grid-cols-4">
           <Num label="Rates read" value={s.rates.toLocaleString("en-IN")} />
@@ -191,6 +216,13 @@ function ImportDetail({ id, onChange }: { id: string; onChange: () => void }) {
           <Num label="Rooms" value={`${s.room_names}`} sub={`${s.rooms_mapped} mapped · ${s.rooms_new} new · ${s.rooms_person} for a person`} />
           <Num label="Still waiting" value={`${p.waiting}`} sub={p.waiting ? "decide below, or in Uncertain matches" : "nothing left to decide"} tone={p.waiting ? "text-warn-500" : "text-ok-700"} />
         </div>
+        {(v.cities?.length ?? 0) > 1 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-ink-mute">This sheet covers {v.cities!.length} cities:</span>
+            {v.cities!.map((c) => <span key={c.id} className="rounded-full bg-sky-100 px-3 py-1 font-medium text-accent-700">{c.name} · {c.hotels} hotel{c.hotels === 1 ? "" : "s"}</span>)}
+            <span className="text-ink-mute">Each hotel is matched only against its own city.</span>
+          </div>
+        )}
         {v.check && <div className="mt-4 rounded-xl bg-ok-50 px-4 py-2.5 text-sm text-ok-700">
           Checked against this synthetic sample's answer key: {v.check.hotels.matched_right}/{v.check.hotels.matched_right + v.check.hotels.matched_wrong} automatic hotel matches and {v.check.rooms.mapped_right}/{v.check.rooms.mapped_right + v.check.rooms.mapped_wrong} automatic room mappings are right.</div>}
         {m.status === "draft" && <div className="mt-4 text-sm text-ink-mute">This is a draft: nothing is in the catalogue yet. Check the matches below, then <b className="text-ink">Add to catalogue</b>. Hotels still waiting for a person are added once decided.</div>}
@@ -210,6 +242,49 @@ function ImportDetail({ id, onChange }: { id: string; onChange: () => void }) {
   );
 }
 
+const FIELD_LABEL: Record<string, string> = {
+  name: "Hotel name", address: "Address", lat: "Latitude", lng: "Longitude", phone: "Phone", star: "Stars", room: "Room", meal: "Board",
+  price: "Price", cancel: "Cancellation", code: "Room code", adults: "Adults", children: "Children", smoking: "Smoking", tax: "Tax",
+  plan: "Rate plan", currency: "Currency", valid_from: "Valid from", valid_to: "Valid to", destination: "Destination",
+};
+
+/** How each column was read. Guessed columns are marked; a person can correct any column, and the answer is kept for later sheets. */
+function ColumnMap({ sheet, onTaught }: { sheet: NonNullable<ImportView["sheet"]>; onTaught: () => void }) {
+  const how = sheet.column_how ?? {};
+  const byHeader = Object.fromEntries(Object.entries(how).map(([f, h]) => [h.header, { field: f, ...h }]));
+  const headers = [...Object.values(how).map((h) => h.header), ...sheet.unused_columns];
+  const teach = async (header: string, field: string) => {
+    await post("/api/imports/columns", { header, field: field === "" ? null : field });
+    onTaught();
+  };
+  const guessed = Object.values(how).filter((h) => h.how === "similar").length;
+  return (
+    <details className="mt-3 rounded-xl border border-paper-line px-4 py-2" open={guessed > 0 || sheet.unused_columns.length > 0}>
+      <summary className="cursor-pointer text-sm font-semibold text-ink">
+        Columns · {Object.keys(how).length} read{guessed ? <span className="text-warn-500"> · {guessed} guessed</span> : ""}{sheet.unused_columns.length ? <span className="text-ink-mute"> · {sheet.unused_columns.length} unused</span> : ""}
+      </summary>
+      <div className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1.5 pb-2 sm:grid-cols-2 lg:grid-cols-3">
+        {headers.map((h) => {
+          const b = byHeader[h];
+          return (
+            <div key={h} className="flex items-center gap-2 text-sm">
+              <span className="w-36 truncate font-mono text-ink-soft" title={h}>{h}</span>
+              <span className="text-ink-mute">→</span>
+              <select value={b?.field ?? ""} onChange={(e) => teach(h, e.target.value)}
+                className={cn("min-w-0 flex-1 rounded-md border px-1.5 py-0.5 text-sm", b?.how === "similar" ? "border-warn-500 bg-warn-50" : b ? "border-paper-line bg-paper" : "border-dashed border-paper-line bg-paper text-ink-mute")}>
+                <option value="">not used</option>
+                {Object.entries(FIELD_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+              {b && <span className={cn("w-16 text-right text-[11px]", b.how === "similar" ? "text-warn-500" : "text-ink-mute")}>{b.how === "similar" ? `guess ${Math.round(b.confidence * 100)}%` : b.how}</span>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="pb-1 text-xs text-ink-mute">Guesses come from the closest known spelling, checked against the column's values. A correction is remembered for every later sheet. No LLM.</div>
+    </details>
+  );
+}
+
 function Num({ label, value, sub, tone = "text-ink" }: { label: string; value: string; sub?: string; tone?: string }) {
   return <div><div className="text-xs text-ink-mute">{label}</div><div className={cn("text-2xl font-semibold tabular-nums", tone)}>{value}</div>{sub && <div className="text-xs text-ink-mute">{sub}</div>}</div>;
 }
@@ -220,7 +295,7 @@ function HotelRow({ h, currency, applied, onDecide, onUndo }: { h: ImportHotel; 
   const [open, setOpen] = useState(waiting);
   const top = h.candidates[0];
   const pill = h.final === null ? ["Needs a person", "bg-warn-50 text-warn-500"] : h.by_person ? ["Decided", "bg-ok-50 text-ok-700"]
-    : h.final.kind === "new" ? ["New hotel", "bg-sky-100 text-accent-700"] : ["Matched", "bg-ok-50 text-ok-700"];
+    : h.learned ? ["Learned", "bg-ok-50 text-ok-700"] : h.final.kind === "new" ? ["New hotel", "bg-sky-100 text-accent-700"] : ["Matched", "bg-ok-50 text-ok-700"];
   const link = h.final && applied ? (h.final.kind === "inventory" ? `/hotels/${h.final.id}?tab=sheets` : h.final.id ? `/catalogue/hotels/${h.final.id}` : null) : null;
   return (
     <li className="rounded-2xl border border-paper-line bg-paper">
@@ -249,7 +324,7 @@ function HotelRow({ h, currency, applied, onDecide, onUndo }: { h: ImportHotel; 
       {open && (
         <div className="border-t border-paper-line px-5 pb-5 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
-            <span>{h.why}{h.address && <span className="text-ink-mute"> · {h.address}</span>}</span>
+            <span>{h.learned ? <><b className="text-ok-700">Learned:</b> {h.learned}</> : h.why}{h.address && <span className="text-ink-mute"> · {h.address}</span>}</span>
             <span className="flex items-center gap-3">
               {h.by_person && h.audit_id && <button onClick={() => onUndo(h.audit_id!)} className="inline-flex items-center gap-1 text-xs font-medium text-ink-mute hover:text-ink"><Undo2 className="h-3.5 w-3.5" />Undo decision</button>}
               {link && <Link to={link} className="inline-flex items-center gap-1 text-xs font-semibold text-accent-700 hover:underline">Open in catalogue<ArrowRight className="h-3.5 w-3.5" /></Link>}
@@ -280,9 +355,10 @@ function RoomRow({ r, h, currency, onDecide, onUndo }: { r: ImportRoom; h: Impor
   const canPick = r.status === "person" && h.final !== null && h.options.length > 0;
   return (
     <tr className="border-t border-paper-line/70 align-top">
-      <td className="py-1.5 pr-3 text-sm">{r.code && <span className="mr-1.5 rounded bg-sky-100 px-1.5 font-mono text-xs text-accent-700">{r.code}</span>}<span className="font-mono">{r.raw}</span></td>
+      <td className="py-1.5 pr-3 text-sm">{r.code && <span className="mr-1.5 rounded bg-sky-100 px-1.5 font-mono text-xs text-accent-700">{r.code}</span>}<span className="font-mono">{r.raw}</span>
+        {Object.keys(r.extras ?? {}).length > 0 && <div className="mt-0.5 flex flex-wrap gap-1">{Object.entries(r.extras).slice(0, 4).map(([k, v]) => <span key={k} className="rounded bg-paper-warm px-1.5 text-[11px] text-ink-soft">{k}: {v}</span>)}</div>}</td>
       <td className="py-1.5 pr-3 text-sm">
-        {r.status === "mapped" ? <span className="font-semibold text-ok-700">{r.room}</span>
+        {r.status === "mapped" ? <span className="font-semibold text-ok-700">{r.room}{r.learned && <span className="ml-1.5 rounded-full bg-ok-50 px-1.5 py-0.5 text-[11px] font-semibold">learned</span>}</span>
           : r.status === "new" ? <span className="text-accent-700">New room</span>
           : canPick ? (
             <select value="" onChange={(e) => onDecide({ sheet_id: h.sheet_id, kind: "room", value: e.target.value, room: r.raw })}

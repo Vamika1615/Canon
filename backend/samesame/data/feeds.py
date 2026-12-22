@@ -23,7 +23,6 @@ BREAKFAST_PP = {2: 250, 3: 380, 4: 560, 5: 900}
 ABBR = {"Superior": "SUP", "Deluxe": "DLX", "Standard": "STD", "Premier": "PREM", "Executive": "EXEC", "Junior Suite": "JR STE",
         "Suite": "STE", "Family": "FAM", "King": "KG", "Twin": "TWN", "Double": "DBL", "City": "CV", "Pool": "PV",
         "River": "RV", "Creek": "CK", "Garden": "GV"}
-NAME_ABBR = city.NAME_ABBR
 
 # city.DEMO_HOTEL_NAME hosts the brief's golden case. Fixed inputs here: its room list, its nightly base rate
 # (so Kestrel's usual 6% discount lands on the brief's ₹6,200), and the two golden offers. Everything else about
@@ -60,7 +59,7 @@ def hotel_name(name: str, sup: str, st: dict, rng, corr: list, holdout: bool = F
     if st["drop_number"] and re.search(r"\b\d{1,3}\b", n) and rng.random() < st["drop_number"]:
         n = re.sub(r"\s*\b(Soi\s*)?\d{1,3}\b", "", n).strip(); corr.append("branch_number_dropped")
     if rng.random() < st["abbreviate"]:
-        for a, b in NAME_ABBR:
+        for a, b in city.NAME_ABBR:
             if a in n and rng.random() < 0.6:
                 n = n.replace(a, b); corr.append("abbreviated")
     if sup == "sunbird" and rng.random() < 0.25:
@@ -80,10 +79,14 @@ FORMER = ["Grand", "Royal", "City", "Park", "Golden", "Garden", "Plaza", "Palace
 def former_name(h: dict, rng, corr: list) -> str:
     """A supplier still using the hotel's pre-rebrand name: nothing in common with the current name but the location."""
     corr.append("former_name")
-    a, b = rng.choice(FORMER, size=2, replace=False)
     street = h["street"] if h["street"] and len(h["street"].split()) <= 3 else None
     area = (street or h["district"] or city.NAME).replace(" Road", "").replace(" Street", "")
-    return f"{area} {a} {b} Hotel"
+    while True:                     # two hotels on one street never share an old name (redraws only on a clash)
+        a, b = rng.choice(FORMER, size=2, replace=False)
+        key = (area, frozenset((a, b)))
+        if key not in _FORMER_USED:
+            _FORMER_USED.add(key)
+            return f"{area} {a} {b} Hotel"
 
 
 def phone(p: str, style: str) -> str:
@@ -175,6 +178,7 @@ def room_name(r, sup, rng, corr):
 
 
 _USED: set[str] = set()
+_FORMER_USED: set = set()
 
 
 def _new_id(prefix: str, key: str) -> str:
@@ -190,12 +194,15 @@ def _new_id(prefix: str, key: str) -> str:
 
 
 # ------------------------------------------------------------------ the feed
-def generate(hotels: list[dict], rng: np.random.Generator):
-    _USED.clear()
+def generate(hotels: list[dict], rng: np.random.Generator, fresh: bool = True):
+    """One city's feeds (the active city). fresh=False keeps the supplier codes already handed out (a second city)."""
+    if fresh:
+        _USED.clear()
+        _FORMER_USED.clear()
     want = re.sub(r"\W+", " ", city.DEMO_HOTEL_NAME.lower()).strip()
     for h in hotels:
-        h["golden"] = re.sub(r"\W+", " ", h["name"].lower()).strip() == want
-    assert sum(h["golden"] for h in hotels) == 1, f"golden-case hotel {city.DEMO_HOTEL_NAME!r} must be in the base exactly once"
+        h["golden"] = city.GOLDEN and re.sub(r"\W+", " ", h["name"].lower()).strip() == want
+    assert not city.GOLDEN or sum(h["golden"] for h in hotels) == 1, f"golden-case hotel {city.DEMO_HOTEL_NAME!r} must be in the base exactly once"
     listings, truth, rooms_all, sup_rooms, room_truth, offers = [], [], [], [], [], []
     # chain-wide reservations numbers: some suppliers list the brand's central line for every branch
     chain_line = {f: f"+{city.COUNTRY_CODE} {city.LANDLINE_PREFIX} " + "".join(str(d) for d in rng.integers(0, 10, 3)) + " "

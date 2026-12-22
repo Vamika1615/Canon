@@ -21,6 +21,12 @@ SEED = 20261104
 from samesame import city as _city  # noqa: E402
 
 CITY = _city.NAME
+
+
+def raw_osm(cid: str | None = None) -> Path:
+    """A city's OpenStreetMap snapshot: the home city's at data/raw/osm, others under data/raw/osm/<id>."""
+    cid = cid or _city.ID
+    return RAW_OSM if cid == "dubai" else RAW_OSM / cid
 CURRENCY = "INR"
 
 # LLM is optional. No key -> offline mode (rules + templates + human queue).

@@ -15,7 +15,7 @@ from samesame.data.booking_log import ANCHOR, MARKETS
 from samesame.data.world import SUPPLIERS
 from samesame.discover import features as F
 from samesame.discover import model as M
-from samesame.schemas import DiscoverItem, DiscoverMethod, DiscoverModel, DiscoverReason, DiscoverResult, WhyChip
+from samesame.schemas import DiscoverItem, DiscoverListing, DiscoverMethod, DiscoverProduct, DiscoverModel, DiscoverReason, DiscoverResult, WhyChip
 
 TOP = 10
 PER_ATTRACTION_IN_TOP = 2
@@ -44,10 +44,11 @@ def _report() -> dict:
 
 
 @lru_cache
-def _base():
+def _base(cid: str = city.ID):
+    """One city's rankable products and its booking counts over the serving window."""
     s = store.get()
-    prods = F.products(s)
-    st = F.window_stats(F.sessions(), s, ANCHOR - timedelta(days=M.SERVE_DAYS), ANCHOR + timedelta(days=1))
+    prods, sess = F.of_city(F.products(s), F.sessions(), cid)
+    st = F.window_stats(sess, s, ANCHOR - timedelta(days=M.SERVE_DAYS), ANCHOR + timedelta(days=1))
     return prods, st
 
 
@@ -73,7 +74,7 @@ def _label(group: str, p: dict, ctx: dict, st: dict, positive: bool) -> str:
         bits = [x for x, on in (("evening", p["evening"]), ("meal included", p["meals"]), ("VIP / private", p["premium"])) if on]
         return (", ".join(bits) or "Standard experience").capitalize()
     if group == "distance":
-        zone = next(z[1] for z in city.ZONES if z[0] == ctx["zone"])
+        zone = next(z[1] for z in city.all_zones() if z[0] == ctx["zone"])
         km = F.km_from(ctx["zone"], p)
         if positive:
             return f"{km:.0f} km from {zone}"
@@ -96,24 +97,29 @@ def _diversify(order: list[int], prods: list[dict]) -> list[int]:
     return top + rest
 
 
-def model_card() -> DiscoverModel:
+def model_card(cid: str | None = None) -> DiscoverModel:
+    """The ranker's report card; `products` is one city's count when a city is given (the model ranks one city at a time)."""
     r = _report()
     return DiscoverModel(
         methods=[DiscoverMethod(method=k, label=METHOD_LABELS[k], **v) for k, v in r["overall"].items()],
         by_party=r["by_party"], importance=r["importance"], train_sessions=r["train_sessions"], test_sessions=r["test_sessions"],
-        products=r["products"],
+        products=r.get("products_by_city", {}).get(cid, r["products"]) if cid else r["products"],
         note=("Scored on later sessions the model never saw. The sessions are synthetic: this shows the method learns what "
               "drives bookings from noisy logs, not what real agents prefer."))
 
 
-def things_to_do(market: str = "IN", party: str = "family", zone: str = city.DEMO_ZONE, sort: str = "canon") -> DiscoverResult:
+def things_to_do(market: str = "IN", party: str = "family", zone: str | None = None, sort: str = "canon",
+                 city_id: str | None = None) -> DiscoverResult:
+    """The ranked list for a client staying in `zone` (or the city's demo zone). A zone belongs to one city."""
     if party not in F.PARTIES:
         raise ValueError(f"party must be one of {F.PARTIES}")
-    if zone not in {z[0] for z in city.ZONES}:
+    cid = city.zone_city(zone) if zone else (city_id or city.ID)
+    if cid is None or cid not in city.CITY_IDS or (city_id and city_id != cid):
         raise ValueError("unknown zone")
+    zone = zone or city.profile(cid).DEMO_ZONE
     if market not in MARKET_NAMES:
         raise ValueError("unknown market")
-    prods, st = _base()
+    prods, st = _base(cid)
     ctx = {"market": market, "party": party, "zone": zone}
     X = F.matrix(prods, st, market, party, zone)
     booster = _booster()
@@ -152,6 +158,44 @@ def things_to_do(market: str = "IN", party: str = "family", zone: str = city.DEM
                                   price_rank=price_rank[int(i)], moved=price_rank[int(i)] - rank, why=why, reasons=reasons,
                                   image=_img(img["path"]) if img else None))
     return DiscoverResult(market=market, party=party, zone=zone, sort=sort, items=items, parties=F.PARTIES,
-                          zones=[{"id": z[0], "name": z[1]} for z in city.ZONES], markets=[m for m, _ in MARKETS],
+                          zones=[{"id": z[0], "name": z[1]} for z in city.profile(cid).ZONES], markets=[m for m, _ in MARKETS],
                           diversity_note=f"At most {PER_ATTRACTION_IN_TOP} products per attraction in the top {TOP}, so the list isn't five safaris in a row.",
-                          model=model_card())
+                          model=model_card(cid))
+
+
+DNA_LABELS = [("pickup", "Pickup"), ("meals", "Meals"), ("access", "Access"), ("option", "Option"), ("group", "Group"),
+              ("slot", "Departure"), ("duration", "Duration"), ("cancel", "Cancellation"), ("language", "Guide")]
+DNA_HIDE = {"pickup": "No transfer", "meals": "No meals", "access": "Standard"}
+
+
+def product(product_id: str) -> DiscoverProduct:
+    """One product: the supplier listings Canon merged into it, cheapest first."""
+    from samesame import service
+    from samesame.service import _img
+    s = store.get()
+    members = s.act_listings_of.get(product_id)
+    if not members:
+        raise ValueError(f"unknown product {product_id!r}")
+    aid = members[0].get("attraction_id") or next(a for a, vs in s.variants_of.items() if any(v["variant_id"] == product_id for v in vs))
+    v = next(v for v in s.variants_of[aid] if v["variant_id"] == product_id)
+    att = s.attractions[aid]
+    lo = min(m["price_pp"] for m in members)
+    rows = [DiscoverListing(listing_id=m["listing_id"], supplier=SUPPLIERS[m["supplier_id"]], title=m["title"], description=m["description"],
+                            price_pp=m["price_pp"], rating=m.get("rating"), reviews=m.get("reviews"),
+                            honour_rate=service.promise(m["supplier_id"], "activity").honour_rate, cheapest=m["price_pp"] == lo)
+            for m in sorted(members, key=lambda m: (m["price_pp"], m["listing_id"]))]
+    dna = [{"label": lab, "value": v["dna"][k]} for k, lab in DNA_LABELS if v["dna"].get(k) and DNA_HIDE.get(k) != v["dna"][k]
+           and not (k == "option" and v["dna"][k] == v["dna"].get("group"))]
+    img = next((s.images_of[m["listing_id"]][0] for m in members if s.images_of.get(m["listing_id"])), None)
+    return DiscoverProduct(product_id=product_id, attraction=att["name"], name=v["name"], about=s.descriptions.get(aid), dna=dna, hours=v["hours"],
+                           listings=rows, price_from=lo, price_to=max(m["price_pp"] for m in members),
+                           other_variants=[{"product_id": x["variant_id"], "name": x["name"]} for x in s.variants_of[aid] if x["variant_id"] != product_id],
+                           image=_img(img["path"]) if img else None, sheet_offers=_sheet_offers(product_id))
+
+
+def _sheet_offers(product_id: str) -> list[dict]:
+    from samesame.catalogue import tour_imports
+    try:
+        return tour_imports.sheet_offers(product_id)
+    except Exception:          # imports are optional; a broken import must not break the Tours page
+        return []

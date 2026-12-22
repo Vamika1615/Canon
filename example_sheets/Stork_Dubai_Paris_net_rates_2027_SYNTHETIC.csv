@@ -1,0 +1,37 @@
+Hotel,City,Street,Lat,Lng,Category,Room,Meal plan,Net (INR),Cancellation
+MARRIOTT MARQUIS DXB CREEK,Dubai,Baniyas Road,25.250691,55.326569,5,Deluxe King,BB,30910,FC 3 days
+MARRIOTT MARQUIS DXB CREEK,Dubai,Baniyas Road,25.250691,55.326569,5,DELUXE KING,HB,35880,FC 3 days
+MARRIOTT MARQUIS DXB CREEK,Dubai,Baniyas Road,25.250691,55.326569,5,DELUXE TWIN,BB,30910,Non-refundable
+MARRIOTT MARQUIS DXB CREEK,Dubai,Baniyas Road,25.250691,55.326569,5,DELUXE TWIN,RO,27600,FC 3 days
+MARRIOTT MARQUIS DXB CREEK,Dubai,Baniyas Road,25.250691,55.326569,5,"Premier King, City View",HB,40560,Non-refundable
+MARRIOTT MARQUIS DXB CREEK,Dubai,Baniyas Road,25.250691,55.326569,5,"Premier King, City View",RO,31200,FC 3 days
+Hyatt Place Baniyas Sq.,Dubai,Al Suq Al Kabeer St,25.268765,55.305323,4,Superior King,HB,14300,FC 3 days
+Hyatt Place Baniyas Sq.,Dubai,Al Suq Al Kabeer St,25.268765,55.305323,4,SUPERIOR KING,RO,11000,Free cancellation 7 days before
+Hyatt Place Baniyas Sq.,Dubai,Al Suq Al Kabeer St,25.268765,55.305323,4,Superior Twin,RO,11000,Non-refundable
+Hyatt Place Baniyas Sq.,Dubai,Al Suq Al Kabeer St,25.268765,55.305323,4,SUPERIOR TWIN,HB,14300,FC 3 days
+Hyatt Place Baniyas Sq.,Dubai,Al Suq Al Kabeer St,25.268765,55.305323,4,"Deluxe Twin, Pool View",RO,12650,Non-refundable
+Hyatt Place Baniyas Sq.,Dubai,Al Suq Al Kabeer St,25.268765,55.305323,4,"DELUXE TWIN, POOL VIEW",HB,16440,Free cancellation 7 days before
+NOVOTEL HTL,Dubai,Baniyas Road,25.253691,55.332931,4,Superior King,BB,12320,FC 3 days
+NOVOTEL HTL,Dubai,Baniyas Road,25.253691,55.332931,4,Superior King,HB,14300,Free cancellation 7 days before
+NOVOTEL HTL,Dubai,Baniyas Road,25.253691,55.332931,4,SUPERIOR TWIN,HB,14300,Free cancellation 7 days before
+NOVOTEL HTL,Dubai,Baniyas Road,25.253691,55.332931,4,Superior Twin,BB,12320,Free cancellation 7 days before
+NOVOTEL HTL,Dubai,Baniyas Road,25.253691,55.332931,4,"Deluxe King, Garden View",RO,12650,Non-refundable
+NOVOTEL HTL,Dubai,Baniyas Road,25.253691,55.332931,4,"DELUXE KING, GARDEN VIEW",HB,16440,Free cancellation 7 days before
+Hotel Scribe Paris (Opera),Paris,Boulevard des Capucines,,,5,DELUXE KING,HB,44850,Free cancellation 7 days before
+Hotel Scribe Paris (Opera),Paris,Boulevard des Capucines,,,5,Deluxe King,RO,34500,FC 3 days
+Hotel Scribe Paris (Opera),Paris,Boulevard des Capucines,,,5,DELUXE TWIN,BB,38640,FC 3 days
+Hotel Scribe Paris (Opera),Paris,Boulevard des Capucines,,,5,DELUXE TWIN,HB,44850,FC 3 days
+Hotel Scribe Paris (Opera),Paris,Boulevard des Capucines,,,5,"PREMIER KING, GARDEN VIEW",BB,43680,Non-refundable
+Hotel Scribe Paris (Opera),Paris,Boulevard des Capucines,,,5,"PREMIER KING, GARDEN VIEW",HB,50700,Non-refundable
+Intercontinental Le Grand Paris,Paris,Boulevard des Capucines,,,5,DELUXE KING,RO,34500,Free cancellation 7 days before
+Intercontinental Le Grand Paris,Paris,Boulevard des Capucines,,,5,DELUXE KING,HB,44850,Non-refundable
+Intercontinental Le Grand Paris,Paris,Boulevard des Capucines,,,5,Deluxe Twin,BB,38640,Free cancellation 7 days before
+Intercontinental Le Grand Paris,Paris,Boulevard des Capucines,,,5,Deluxe Twin,RO,34500,Free cancellation 7 days before
+Intercontinental Le Grand Paris,Paris,Boulevard des Capucines,,,5,"Premier King, Pool View",HB,50700,Non-refundable
+Intercontinental Le Grand Paris,Paris,Boulevard des Capucines,,,5,"PREMIER KING, POOL VIEW",RO,39000,Non-refundable
+IBIS PARIS GARE DE L'EST TGV,Paris,Boulevard de Magenta,,,3,STANDARD KING,RO,7310,FC 3 days
+IBIS PARIS GARE DE L'EST TGV,Paris,Boulevard de Magenta,,,3,STANDARD KING,HB,9510,Free cancellation 7 days before
+IBIS PARIS GARE DE L'EST TGV,Paris,Boulevard de Magenta,,,3,STANDARD TWIN,RO,7310,FC 3 days
+IBIS PARIS GARE DE L'EST TGV,Paris,Boulevard de Magenta,,,3,Standard Twin,HB,9510,Free cancellation 7 days before
+IBIS PARIS GARE DE L'EST TGV,Paris,Boulevard de Magenta,,,3,"SUPERIOR KING, GARDEN VIEW",RO,8120,Non-refundable
+IBIS PARIS GARE DE L'EST TGV,Paris,Boulevard de Magenta,,,3,"SUPERIOR KING, GARDEN VIEW",HB,10560,FC 3 days

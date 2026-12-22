@@ -55,7 +55,7 @@ supplier sheet ─► layout reader ─► name + room matching ─► draft imp
 | **Room model** | `backend/samesame/matching/room_model.py` | LightGBM "same room?" scorer on top of the room parser: name similarity, tier/bed/view agreement, Rate DNA prices, context. Never merges rooms that state a different bed or view. Names it can't place go to a person with its pick (right 13 of 13). |
 | **Rate DNA** | `backend/samesame/matching/rate_dna.py` | Reads each rate's text ("Incl. ABF cxl free till 72h") into board, cancellation and window; a window the text doesn't give comes from the supplier contract. True Price uses these terms. |
 | **Tour model** | `backend/samesame/variants/dna.py`, `variants/tour_model.py` | Tour DNA v2 (group, guide language, time slots, "private car" = private transfer) plus a LightGBM "same tour?" scorer for listings the rules can't place. Compares only listings of one attraction: about 150 ms per 1,000 listings. |
-| **Hotel engine** | `service.py`, `store.py` | Clusters 1,267 supplier listings into 319 hotels, ranks them, computes True Price, books with failover. |
+| **Hotel engine** | `service.py`, `store.py` | Clusters 1,267 supplier listings into 312 hotels, ranks them, computes True Price, books with failover. |
 | **API** | `backend/samesame/api/app.py` (FastAPI) | `/api/imports/*`, `/api/catalogue/*`, `/api/hotels/*`, `/api/activities/*`, `/api/remix/*`, … |
 | **Frontend** | `frontend/` (React + Vite + Tailwind) | Built once, then served by the backend at http://localhost:8000. |
 
@@ -180,6 +180,16 @@ The top bar has three sections. Press `.` to show the presenter step indicator, 
 
 ## 5. Example sheets to try (`example_sheets/`, all SYNTHETIC)
 
+### Two suppliers, same hotels: `Lapwing_Dubai_net_rates_2027_SYNTHETIC.csv` then `Curlew_hotel_contract_2027_SYNTHETIC.xlsx`
+- **What they are:** two supplier sheets for the same 6 hotels and the same 4 rooms each, written differently.
+  - **Lapwing (CSV)** is messy and shuffled. Every room is written its own way ("Sup. Room, Double (King), City View", "Classic Standard Room with Twin", "Exec. 1 King Bed Room (Pool View)", "Fam. Room"). Boards and cancellation terms are worded several ways ("EP - Room Only", "B&B", "Cancel free till 7D", "Non-ref."). Hotel names are as this supplier writes them ("Hotel Gulf Inn, Deira", "LEVA Hotel & Suites (Opposite Downtown)").
+  - **Curlew (Excel)** uses short codes and other headers: "SUP KG CV", "BB", "FC 72H", "IBIS STYLES DXB DEIRA", phone as 00971…, coordinates a few metres off.
+- **4 hotels are already in the catalogue** (Ibis Styles Deira, ibis One Central, Leva, Mövenpick Jumeirah Beach); **2 are new** (Gulf Inn, Marina View Hotel Apartments).
+- **Try it:**
+  1. Import **Lapwing** → 4 matched, 2 new, all 24 rooms placed. Click **Add to catalogue**.
+  2. Import **Curlew** → 0 new hotels and 0 new rooms. 5 hotels match automatically, including the 2 that Lapwing just added. Leva goes to a person (p = 0.95, same phone), and one click joins it.
+- **The result:** each hotel and room appears once in the catalogue, with both suppliers' rates under it.
+
 The three suppliers are fictional, and so are the two hotels marked (SYNTHETIC). The other hotel names are real catalogue hotels, written the way suppliers write them. Upload each one on **Import sheets**. The results below come from a dry run of the importer.
 
 ### 1. `Kingfisher_Deira_net_rates_2027_SYNTHETIC.csv`
@@ -230,7 +240,7 @@ The three suppliers are fictional, and so are the two hotels marked (SYNTHETIC).
 
 | What | Number |
 |---|---|
-| Supplier listings → hotels | 1,267 → 319 (Deira search: 86 → 20) |
+| Supplier listings → hotels | 1,267 → 312 (Deira search: 86 → 20) |
 | Held-out duplicate-detection precision | 100% for hotels, rooms and tours; 0 of 42 look-alike pairs merged (upper bound) |
 | Plover sample | 432 rates, 5 hotels, 5/5 correct against its answer key |
 | Weaver sample | 28/28 hotels, 67/67 rooms correct |
@@ -249,3 +259,21 @@ The three suppliers are fictional, and so are the two hotels marked (SYNTHETIC).
 - **No currency conversion:** sheet prices stay in the sheet's currency (USD, AED or INR).
 - **Sheet-only hotels aren't ranked** in the search until a supplier offers them for the search dates.
 - **Supplier names guessed from file names can be odd.** Type the name when you upload.
+
+---
+
+## Team review changes (sheets only, no LLM)
+
+| Change | Where | What it does |
+|---|---|---|
+| Rooms first on a hotel | `HotelDetailPage.tsx`, `GET /api/hotels/{id}/rooms/{room}/offers` | The hotel opens on its rooms; each shows a "from" price; clicking a room opens its own offers with True Price. "All offers" is the second tab. |
+| Renamed listings found | `matching/hotels.py: block` | Also compares listings within 300 m with the same phone or street, and the same 2+ name words within 3 km. Missed true pairs: 17 → 2. |
+| Branch check | `matching/hotels.py: conflict` | Same brand at a different named area ("… Dubai Mall" vs "… Al Mina") never merges automatically. |
+| Evidence and "not sure" | `review.py`, Review page | Says same / says different / can't tell for each pair; **N** parks a pair as not sure (kept apart, not used for training). |
+| Learned aliases | `catalogue/view.py: learned` | A person's decision is reused for the same supplier's next sheet (hotel names, room names, and room codes across that supplier's hotels). Rejections are remembered. Undo forgets. |
+| More room details | `matching/rooms.py: details`, sheet columns | Adults, children, smoking from names or columns; tax and rate plan columns; smoking never maps onto non-smoking. |
+| Column mapper | `ingest/columns.py`, Import page "Columns" | Exact → a person's earlier answer → closest spelling whose values fit. Guesses are marked; a correction is remembered. |
+| Footnotes | `ingest/layouts.py: conditions` | Minimum stay, tax %, city fee, extra bed, children, validity dates read from a sheet's notes. |
+| Rate versions | `catalogue/view.py: versioned` | A later sheet supersedes the same rate (old one kept); past end dates are expired. |
+| Bundle choices | `remix/engine.py: options, recommend` | Best bundle per goal (cheapest, most reliable, best margin); "keep the package" or "no bundle" when nothing passes; marked quoted, not live-checked. |
+| Production plan | `docs/PRODUCTION_DESIGN.md` | Multi-city scaling, database tables, import jobs, metrics, phases. |
