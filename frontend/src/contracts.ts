@@ -297,3 +297,21 @@ export interface TripPlan {
   trip_id: string; decision: { decision: "approve" | "reject"; audit_id: string; ts: string; approver: string } | null; decision_stale: boolean;
 }
 export interface TripHotel { hotel_id: string; name: string; star: number; zone: string; default?: boolean }
+
+/** Supplier negotiation (/api/negotiation): who charges TBO more than the market for identical products. */
+export interface NegMeasure { answered: number; cut: number; met_target: number; raised: number; avg_cut_pct: number;
+  ask_achieved: number | null; still_above_market: number; saving_90d: number }
+export interface NegSupplier {
+  supplier_id: string; supplier: string; compared: number; overpriced: number; consistency: number; median_premium: number;
+  median_premium_all: number; hotels: number; tours: number; spend: number; at_stake: number; bookings: number;
+  honour: Record<string, number>; market_honour: Record<string, number>; rounds: number; last_round: NegMeasure | null;
+}
+export interface NegOverview { city: string; window_days: number; as_of: string; overpriced_at: number; suppliers: NegSupplier[]; at_stake: number; source: string }
+export interface NegLine {
+  ref: string; key: string; kind: "hotel" | "sightseeing"; product_id: string; title: string; detail: string; link: string; as_listed: string;
+  cancel: string; unit: string; price: number; market: number; cheapest: number; peers: number; premium: number; overpriced: boolean;
+  target: number | null; bookings: number; spend: number; at_stake: number;
+}
+export interface NegRoundLine { ref: string; title: string; detail: string; before: number; target: number; after: number; market: number; spend: number }
+export interface NegRound { ts: string; filename: string; lines: NegRoundLine[]; unknown: string[]; blank: number; measure: NegMeasure }
+export interface NegDetail extends NegSupplier { city: string; window_days: number; overpriced_at: number; brief: string; lines: NegLine[]; fair: NegLine[]; history: NegRound[] }

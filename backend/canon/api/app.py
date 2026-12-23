@@ -5,18 +5,19 @@ from datetime import date
 from functools import lru_cache
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from typing import Literal, Optional
 
 from pydantic import BaseModel
 
-from canon import city, config, find, images, placeholders, review, service, store
+from canon import city, config, find, images, negotiation, placeholders, review, service, store
 from canon.catalogue import export as cat_export
 from canon.catalogue import imports as cat_imports
 from canon.catalogue import ratesdb
 from canon.catalogue import view as catalogue
 from canon.discover import service as discover
+from canon.intelligence import agent as intel
 from canon.ingest import sheet as sheets
 from canon.labelling.api import router as labelling_router
 from canon.remix import approvals as remix_approvals
@@ -161,6 +162,139 @@ class TripBookRequest(BaseModel):
 @app.post("/api/trip/book")
 def connected_trip_book(req: TripBookRequest):
     return remix_trip.book(req.seed)
+
+
+# ------------------------------------------------------------------ Canon Intelligence (chat over Canon's data)
+MAX_ATTACHMENT = 15 * 1024 * 1024
+
+
+def _chat(chat_id: str) -> dict:
+    try:
+        return intel.load(chat_id)
+    except KeyError:
+        raise HTTPException(404, "No such conversation") from None
+
+
+@app.get("/api/intelligence/chats")
+def intel_chats():
+    return {"chats": intel.listing(), "llm": config.LLM_ENABLED, "model": config.LLM_MODEL if config.LLM_ENABLED else None}
+
+
+@app.post("/api/intelligence/chats")
+def intel_new(city: str | None = Query(None)):
+    return intel.public(intel.new(_city(city) if city else None))
+
+
+@app.get("/api/intelligence/chats/{chat_id}")
+def intel_get(chat_id: str):
+    return intel.public(_chat(chat_id))
+
+
+@app.delete("/api/intelligence/chats/{chat_id}")
+def intel_delete(chat_id: str):
+    _chat(chat_id)
+    intel.delete(chat_id)
+    return {"ok": True}
+
+
+@app.post("/api/intelligence/chats/{chat_id}/attachment")
+async def intel_attach(chat_id: str, file: UploadFile = File(...)):
+    chat = _chat(chat_id)
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, "The file is empty")
+    if len(data) > MAX_ATTACHMENT:
+        raise HTTPException(400, "Attach a sheet under 15 MB")
+    a = intel.attach(chat, data, file.filename or "sheet")
+    return {"filename": a["filename"], "bytes": a["bytes"]}
+
+
+@app.delete("/api/intelligence/chats/{chat_id}/attachment")
+def intel_detach(chat_id: str):
+    chat = _chat(chat_id)
+    intel.detach(chat)
+    return {"ok": True}
+
+
+class Ask(BaseModel):
+    text: str = ""
+
+
+@app.post("/api/intelligence/chats/{chat_id}/messages")
+def intel_ask(chat_id: str, ask: Ask):
+    chat = _chat(chat_id)
+    if not ask.text.strip() and not chat.get("attachment"):
+        raise HTTPException(400, "Ask a question")
+    if len(ask.text) > 4000:
+        raise HTTPException(400, "Keep questions under 4,000 characters")
+
+    def events():
+        try:
+            for ev in intel.turn(chat, ask.text):
+                yield f"data: {json.dumps(ev, default=str)}\n\n"
+        except Exception as e:  # noqa: BLE001 - the stream is already open: report the failure as an event
+            yield f"data: {json.dumps({'type': 'error', 'text': f'Something went wrong: {e}'})}\n\n"
+    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/intelligence/files/{fid}")
+def intel_file(fid: str):
+    try:
+        data, filename, mime = intel.file(fid)
+    except (KeyError, FileNotFoundError):
+        raise HTTPException(404, "No such file") from None
+    return Response(data, media_type=mime, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@app.get("/api/negotiation")
+def negotiation_overview(city: str | None = None):
+    """Suppliers ranked by what TBO overpays them against the market for identical products (canon/negotiation.py)."""
+    return negotiation.overview(_city(city))
+
+
+def _supplier(sup: str) -> str:
+    if sup not in service.SUPPLIERS:
+        raise HTTPException(404, f"Unknown supplier {sup}")
+    return sup
+
+
+@app.get("/api/negotiation/{sup}")
+def negotiation_detail(sup: str, city: str | None = None):
+    try:
+        return negotiation.detail(_city(city), _supplier(sup))
+    except KeyError:
+        raise HTTPException(404, "Nothing to compare for this supplier in this city.")
+
+
+@app.get("/api/negotiation/{sup}/brief.md")
+def negotiation_brief(sup: str, city: str | None = None):
+    cid = _city(city)
+    return PlainTextResponse(negotiation.brief(cid, _supplier(sup)), media_type="text/markdown",
+                             headers={"Content-Disposition": f'attachment; filename="negotiation_brief_{sup}_{cid}.md"'})
+
+
+@app.get("/api/negotiation/{sup}/request.csv")
+def negotiation_request(sup: str, city: str | None = None):
+    cid = _city(city)
+    return PlainTextResponse(negotiation.rate_request(cid, _supplier(sup)), media_type="text/csv",
+                             headers={"Content-Disposition": f'attachment; filename="rate_request_{sup}_{cid}.csv"'})
+
+
+@app.post("/api/negotiation/{sup}/reply")
+async def negotiation_reply(sup: str, file: UploadFile = File(...), city: str | None = Form(None)):
+    data = await file.read()
+    if len(data) > 15_000_000:
+        raise HTTPException(413, "Sheets up to 15 MB, please.")
+    try:
+        return negotiation.import_reply(_city(city), _supplier(sup), data, file.filename or "reply.csv")
+    except sheets.SheetError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/negotiation/{sup}/rounds")
+def negotiation_clear(sup: str, city: str | None = None):
+    negotiation.clear(_city(city), _supplier(sup))
+    return {"ok": True}
 
 
 @app.get("/api/remix/gaps")

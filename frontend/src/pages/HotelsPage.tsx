@@ -11,6 +11,7 @@ import { Illustrative, SUPPLIER_COLOR, Segmented, Stars, SupplierBadge, Tip, cn,
 import { PageBand } from "@/components/PageHeader";
 import { useCity } from "@/lib/useCity";
 import { ImportButton } from "@/components/ImportButton";
+import { CheckMatchesButton } from "@/components/ReviewDrawer";
 import { WhyChips } from "@/components/WhyChips";
 
 type View = "today" | "canon";
@@ -110,7 +111,7 @@ function Listing({ data }: { data: HotelSearch }) {
   return (
     <>
     <PageBand title={`Hotels in ${data.params.city}`} subtitle={<SearchSummary data={data} />}
-      right={<ImportButton onDark to="/import/hotels" label="Import hotel sheet" />} />
+      right={<div className="flex items-center gap-2"><CheckMatchesButton kind="hotels" /><ImportButton onDark to="/import/hotels" label="Import hotel sheet" /></div>} />
     <div className="mx-auto max-w-[1400px] px-8 pb-10">
       <FilterBar data={data} active={active} toggle={toggle} f={f} setF={setF} view={view} bounds={bounds} shown={cards.length} total={all.length}
         onClear={() => { setF(NO_FILTERS); setActive([]); }}

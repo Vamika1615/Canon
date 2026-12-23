@@ -15,6 +15,8 @@ FRONTEND_DIST = ROOT / "frontend" / "dist"
 DB_PATH = BUILD / "canon.duckdb"
 REMIX_APPROVALS_PATH = BUILD / "remix_approvals.jsonl"   # product-team decisions on Remixes (append-only, reversible)
 IMPORTS = DATA / "imports"          # supplier-sheet imports people upload: originals, results, decisions
+NEGOTIATIONS = DATA / "negotiations"  # supplier rate-review rounds: the rates each supplier sent back (negotiation.py)
+INTELLIGENCE = DATA / "intelligence"  # Canon Intelligence: chats, attachments and generated reports
 LABELS_PATH = BUILD / "review_labels.jsonl"   # human review labels: training feedback for the matcher
 
 SEED = 20261104

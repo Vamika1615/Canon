@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { PageBand } from "@/components/PageHeader";
 import { useCity } from "@/lib/useCity";
 import { ImportButton } from "@/components/ImportButton";
+import { CheckMatchesButton } from "@/components/ReviewDrawer";
 import type { DiscoverItem, DiscoverProduct, DiscoverResult, DiscoverSort, Party, WhyChip } from "@/contracts";
 import { inr, useApi } from "@/lib/api";
 import { usePresenterAction } from "@/lib/presenter";
@@ -38,7 +39,7 @@ export default function ThingsToDoPage() {
   return (
     <>
     <PageBand width="max-w-[1100px]" title={`Sightseeing in ${name}`} subtitle="Ranked for your client by what agents actually book, not by price."
-      right={<ImportButton onDark to="/import/tours" label="Import sightseeing sheet" />} />
+      right={<div className="flex items-center gap-2"><CheckMatchesButton kind="tours" /><ImportButton onDark to="/import/tours" label="Import sightseeing sheet" /></div>} />
     <div className="mx-auto max-w-[1100px] px-8 pb-10">
       <div className="relative z-10 -mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border border-paper-line bg-paper px-4 py-3 text-sm shadow-lift">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">

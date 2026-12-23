@@ -14,21 +14,21 @@ const postJSON = (url: string, body: unknown) =>
   fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 /** Everything from imported sheets (hotel and sightseeing) that waits for a person. Used by the page and the side panel. */
-export function SheetQueue({ compact = false, onChange }: { compact?: boolean; onChange?: () => void }) {
+export function SheetQueue({ compact = false, onChange, only }: { compact?: boolean; onChange?: () => void; only?: "hotels" | "tours" }) {
   const [items, setItems] = useState<PendingItem[] | null>(null);
   const [tours, setTours] = useState<TourPending[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(async () => {
-    try { const [a, b] = await Promise.all([getJSON<PendingItem[]>("/api/catalogue/pending"), getJSON<TourPending[]>("/api/tour-imports/pending")]); setItems(a); setTours(b); }
+    try { const [a, b] = await Promise.all([getJSON<PendingItem[]>("/api/catalogue/pending"), getJSON<TourPending[]>("/api/tour-imports/pending")]); setItems(only === "tours" ? [] : a); setTours(only === "hotels" ? [] : b); }
     catch (e) { setErr((e as Error).message); }
-  }, []);
+  }, [only]);
   useEffect(() => { load(); }, [load]);
   const done = () => { load(); onChange?.(); };
   const decide = async (it: PendingItem, value: string) => { await postJSON(`/api/imports/${it.import_id}/decide`, { sheet_id: it.sheet_id, kind: it.kind, value, room: it.room ?? null }); done(); };
   const decideTour = async (t: TourPending, value: string) => { await postJSON(`/api/tour-imports/${t.import_id}/decide`, { row_id: t.id, value }); done(); };
   if (err) return <ErrorState error={err} onRetry={load} />;
   if (!items || !tours) return <Loading what="Collecting what waits for a person" />;
-  if (!items.length && !tours.length) return <Empty title="Nothing waiting">Every hotel, room and tour in your imported sheets is resolved.</Empty>;
+  if (!items.length && !tours.length) return <Empty title="Nothing waiting">Every {only === "tours" ? "tour" : only === "hotels" ? "hotel and room" : "hotel, room and tour"} in your imported sheets is resolved.</Empty>;
   const card = cn("rounded-2xl border border-paper-line bg-paper", compact ? "p-4" : "p-5");
   const btn = "rounded-full border border-paper-line px-3 py-1 text-sm hover:border-accent-500";
   return (

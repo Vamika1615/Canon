@@ -15,3 +15,5 @@ def isolated_labels(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LABELS_PATH", tmp_path / "review_labels.jsonl")
     monkeypatch.setattr(config, "REMIX_APPROVALS_PATH", tmp_path / "remix_approvals.jsonl")
     monkeypatch.setattr(config, "IMPORTS", tmp_path / "imports")      # nor into the real supplier-sheet imports
+    monkeypatch.setattr(config, "NEGOTIATIONS", tmp_path / "negotiations")
+    monkeypatch.setattr(config, "INTELLIGENCE", tmp_path / "intelligence")

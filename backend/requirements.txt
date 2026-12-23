@@ -13,6 +13,7 @@ sentence-transformers>=3.2
 imagehash>=4.3
 pillow>=10.4
 litellm>=1.50
+anthropic>=2.0              # Canon Intelligence (optional: used only when LLM_API_KEY is set)
 python-multipart>=0.0.12
 openpyxl>=3.1           # reads .xlsx supplier sheets (CSV works without it)
 pytest>=8.3

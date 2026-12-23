@@ -1,7 +1,6 @@
-import { ChevronDown, Inbox, Info } from "lucide-react";
-import { ReviewDrawer, useReviewCount } from "@/components/ReviewDrawer";
+import { Info } from "lucide-react";
 import TourImportPage from "@/pages/TourImportPage";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useApi } from "@/lib/api";
 import { Presenter } from "@/lib/presenter";
@@ -16,6 +15,8 @@ import SimulatorPage from "@/pages/SimulatorPage";
 import SuppliersPage from "@/pages/SuppliersPage";
 import LabelPage from "@/pages/LabelPage";
 import TripsPage from "@/pages/TripsPage";
+import NegotiationPage from "@/pages/NegotiationPage";
+import IntelligencePage from "@/pages/IntelligencePage";
 import ImportPage from "@/pages/ImportPage";
 import CatalogueHotelPage from "@/pages/CatalogueHotelPage";
 import ReviewPage from "@/pages/ReviewPage";
@@ -25,16 +26,11 @@ import { FindBox } from "@/components/FindBox";
 import { setCity } from "@/lib/useCity";
 import { Empty } from "@/components/States";
 
-/** Three places on the bar; "More" holds Supplier reliability and Check matches (a side panel). Importing starts
- *  from the home page (or the small button on Hotels / Sightseeing). */
+/** Three places on the bar. Check matches and importing sit on the Hotels and Sightseeing pages themselves. */
 export const NAV = [
   { to: "/hotels", label: "Hotels", also: ["/catalogue/hotels", "/import/hotels"] },
   { to: "/things-to-do", label: "Sightseeing", also: ["/import/tours"] },
-  { to: "/trips", label: "Bundles", also: [] },
-] as const;
-
-export const MORE = [
-  { to: "/suppliers", label: "Supplier reliability" },
+  { to: "/intelligence", label: "Intelligence", also: [] },
 ] as const;
 
 /** Old addresses keep working. */
@@ -88,38 +84,9 @@ function DataBadge() {
   );
 }
 
-function MoreMenu({ count, onCheck }: { count: number; onCheck: () => void }) {
-  const [open, setOpen] = useState(false);
-  const loc = useLocation();
-  useEffect(() => setOpen(false), [loc.pathname]);
-  const here = MORE.some((m) => loc.pathname === m.to || loc.pathname.startsWith(m.to + "/"));
-  return (
-    <div className="relative flex items-center" onMouseLeave={() => setOpen(false)}>
-      <button onClick={() => setOpen(true)} onMouseEnter={() => setOpen(true)} aria-expanded={open}
-        className={cn("flex items-center gap-1 px-3 py-2 text-[15px] font-medium transition-colors", here ? "text-ink" : "text-ink-mute hover:text-ink")}>
-        More{!!count && <span className="rounded-full bg-sun-500 px-1.5 text-[11px] font-bold leading-[18px] text-white">{count}</span>}<ChevronDown className="h-4 w-4" />
-      </button>
-      {open && (
-        <div className="absolute left-0 top-full z-50 w-60 rounded-2xl border border-paper-line bg-paper p-1.5 shadow-lift">
-          {MORE.map((m) => (
-            <Link key={m.to} to={m.to} className="block rounded-xl px-3 py-2 text-sm text-ink-soft hover:bg-sand-100 hover:text-ink">{m.label}</Link>
-          ))}
-          <button onClick={() => { setOpen(false); onCheck(); }} className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-ink-soft hover:bg-sand-100 hover:text-ink">
-            <span className="flex items-center gap-2"><Inbox className="h-4 w-4" />Check matches</span>
-            {!!count && <span className="rounded-full bg-sun-500 px-1.5 text-[11px] font-bold leading-[18px] text-white">{count}</span>}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function App() {
   const loc = useLocation();
   useEffect(() => { const c = new URLSearchParams(loc.search).get("city"); if (c) setCity(c); }, [loc.search]);
-  const [review, setReview] = useState(false);
-  const count = useReviewCount();
-  useEffect(() => { setReview(false); count.reload(); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="flex h-full flex-col">
       <header className="sticky top-0 z-40 border-b border-paper-line bg-paper/90 backdrop-blur-md">
@@ -140,15 +107,13 @@ export default function App() {
                 </Link>
               );
             })}
-            <MoreMenu count={count.n ?? 0} onCheck={() => { setReview(true); count.reload(); }} />
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            <FindBox />
+            {loc.pathname !== "/intelligence" && <FindBox />}
             <DataBadge />
           </div>
         </div>
       </header>
-      {review && <ReviewDrawer onClose={() => { setReview(false); count.reload(); }} onChange={count.reload} />}
       <main className="flex-1">
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -162,6 +127,9 @@ export default function App() {
           <Route path="/hotels/:id" element={<HotelDetailPage />} />
           <Route path="/sightseeing" element={<SightseeingPage />} />
           <Route path="/things-to-do" element={<ThingsToDoPage />} />
+          <Route path="/intelligence" element={<IntelligencePage />} />
+          <Route path="/negotiate" element={<NegotiationPage />} />
+          <Route path="/buying" element={<Navigate to="/negotiate" replace />} />
           <Route path="/trips" element={<TripsPage />} />
           <Route path="/remix" element={<Navigate to="/trips" replace />} />
           <Route path="/remix/gaps" element={<Navigate to="/trips" replace />} />
@@ -174,9 +142,9 @@ export default function App() {
           <Route path="/ops" element={<OpsRedirect />} />
           <Route path="*" element={<Empty title="Page not found" />} />
         </Routes>
-        <footer className="mx-auto max-w-[1400px] px-8 pb-8 pt-10 text-xs text-ink-mute">
+        {loc.pathname !== "/intelligence" && <footer className="mx-auto max-w-[1400px] px-8 pb-8 pt-10 text-xs text-ink-mute">
           Canon · TBO Track 2 · suppliers and their data are synthetic · photos Wikimedia Commons · map © OpenStreetMap contributors
-        </footer>
+        </footer>}
       </main>
       <Presenter />
     </div>

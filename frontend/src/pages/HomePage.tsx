@@ -1,4 +1,4 @@
-import { ArrowRight, BedDouble, Check, FileSpreadsheet, Loader2, Luggage, MapPin, Upload } from "lucide-react";
+import { ArrowRight, BedDouble, Check, FileSpreadsheet, Loader2, Sparkles, MapPin, Upload } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -148,7 +148,7 @@ function GetStarted({ sheets }: { sheets: number }) {
         <div className="mt-3 space-y-1.5">
           {([["/hotels", "Hotels", "every supplier's rooms on one card", BedDouble],
              ["/things-to-do", "Sightseeing", "ranked by what agents book", MapPin],
-             ["/trips", "Bundles", "hotel, cars and must-dos as one trip", Luggage]] as const).map(([to, label, sub, Icon]) => (
+             ["/intelligence", "Intelligence", "ask about suppliers, rates and sheets, answered from Canon's data", Sparkles]] as const).map(([to, label, sub, Icon]) => (
             <Link key={to} to={to} className="group flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-paper-warm">
               <Icon className="h-5 w-5 shrink-0 text-accent-700" />
               <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink">{label}</span><span className="block truncate text-xs text-ink-mute">{sub}</span></span>
