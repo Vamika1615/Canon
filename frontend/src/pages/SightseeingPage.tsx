@@ -23,17 +23,17 @@ const SPRING = { type: "tween", ease: [0.22, 1, 0.36, 1], duration: 0.55 } as co
 export default function SightseeingPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? DEFAULT_QUERY;
-  const view = params.get("view") === "today" ? "today" : "samesame";
+  const view = params.get("view") === "today" ? "today" : "canon";
   const res = useApi<ActivitySearch>(`/api/activities/search?q=${encodeURIComponent(q)}`);
   const set = useCallback((k: string, v: string) => { const n = new URLSearchParams(params); n.set(k, v); setParams(n, { replace: true }); }, [params, setParams]);
-  usePresenterAction(useCallback(() => set("view", view === "today" ? "samesame" : "today"), [view, set]));
+  usePresenterAction(useCallback(() => set("view", view === "today" ? "canon" : "today"), [view, set]));
 
   return (
     <div className="mx-auto max-w-[1400px] px-8 pb-10 pt-8">
       <PageHeader title="Tours, grouped into what's really on sale"
         subtitle="Suppliers list the same tour many times with different words. Canon reads each listing and groups identical ones, keeping real differences (pickup, meals, time slot, cancellation) visible."
         right={<Segmented size="md" value={view} onChange={(v) => set("view", v)}
-          options={[{ value: "samesame", label: "Grouped by product" }, { value: "today", label: "As suppliers list them" }]} />}>
+          options={[{ value: "canon", label: "Grouped by product" }, { value: "today", label: "As suppliers list them" }]} />}>
         <div className="flex flex-wrap gap-1">
           {QUERIES.map((x) => (
             <button key={x.q} onClick={() => set("q", x.q)}
@@ -48,7 +48,7 @@ export default function SightseeingPage() {
   );
 }
 
-function Results({ data, view }: { data: ActivitySearch; view: "today" | "samesame" }) {
+function Results({ data, view }: { data: ActivitySearch; view: "today" | "canon" }) {
   const [active, setActive] = useState<string[]>([]);
   const variants = data.groups.flatMap((g) => g.variants);
   const visibleVariants = variants.filter((v) => active.every((k) => v.dna_tags.includes(k)));

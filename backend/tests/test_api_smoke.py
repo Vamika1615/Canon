@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from samesame.api.app import app
+from canon.api.app import app
 
 client = TestClient(app)
 

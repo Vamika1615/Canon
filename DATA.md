@@ -1,10 +1,10 @@
 # DATA: what is real, what is synthetic, what is fixed
 
 **City: Dubai, United Arab Emirates.**
-- Every place-specific value lives in `backend/samesame/city.py` (backend) and `frontend/src/lib/city.ts` (frontend).
+- Every place-specific value lives in `backend/canon/city.py` (backend) and `frontend/src/lib/city.ts` (frontend).
 - We chose Dubai because TBO is headquartered there and it's one of the top destinations Indian agents sell. The persona is unchanged: Meera, a travel agent in Surat, quoting INR.
 
-**Building the data.** Run `python3 -m samesame.pipeline` from `backend/`. `start.py` runs it automatically whenever a generator, matcher or eval file changes. It's deterministic from `config.SEED = 20261104` and takes about 22 s.
+**Building the data.** Run `python3 -m canon.pipeline` from `backend/`. `start.py` runs it automatically whenever a generator, matcher or eval file changes. It's deterministic from `config.SEED = 20261104` and takes about 22 s.
 
 **One-time network steps** (outputs are committed, so teammates never re-download):
 - `backend/scripts/pull_osm.py`: the OpenStreetMap snapshot.
@@ -40,7 +40,7 @@ Names with different numbers ("Silver Sands 1" / "2") are never duplicates.
 
 Four more are a short list in `city.py`, checked by hand. Each pair was mapped too far apart for the rules, and was found because the matcher kept merging them: "Address Dubai Mall" / "The Address - Dubai Mall" (721 m), Sofitel The Palm, ibis One Central / World Trade Centre, and "ibis hotel al Rigga" / "IBIS Hotel Dubai Al Rigga" (604 m).
 
-## Synthetic (generator inputs in `backend/samesame/data/`, city values in `city.py`)
+## Synthetic (generator inputs in `backend/canon/data/`, city values in `city.py`)
 - **Things-to-do browsing sessions (`discovery_log.py`):** 16,000 sessions over 120 days. Each is an agent (by market) planning one client's day out (family, couple, friends or solo, staying in one of the six zones) who books one tour or none (78% book).
   - The choice comes from a hidden utility: how much of a must-see the attraction is (hand-set, e.g. Burj Khalifa 1.0, Hot Air Balloon 0.3), which attractions each client type leans to, price, day length, pickup, rating and travel time, plus noise.
   - The ranker (`discover/`) never reads these parameters; it only sees the sessions and the catalogue. Its numbers show the method recovers what drives bookings, not what real agents prefer.
@@ -86,7 +86,7 @@ Four more are a short list in `city.py`, checked by hand. Each pair was mapped t
 - **Booking log:** 24,000 attempts drawn from the behaviour model.
 
 ## Remix parts (synthetic, R1)
-`backend/samesame/data/components.py`.
+`backend/canon/data/components.py`.
 - **Catalogue:** 159 entry tickets with slots, 12 lunch vouchers, and 1,840 one-way transfers between 6 hotel zones (`city.ZONES`) and 25 meeting points. Of these, 313 rates are package-only.
 - **Ticket price:** the median price of packages selling the same core without a transfer, times a per-supplier net factor (0.95–1.02). Where no such package exists, the package price is cut by 20% (shared pickup) or 30% (private).
 - **Transfers:**
@@ -99,7 +99,7 @@ Four more are a short list in `city.py`, checked by hand. Each pair was mapped t
 - These parameters were set before any Remix result was computed.
 
 ## Agent searches (synthetic, R4)
-`backend/samesame/data/search_log.py` generates 5,000 sightseeing searches over 90 days. Each one picks:
+`backend/canon/data/search_log.py` generates 5,000 sightseeing searches over 90 days. Each one picks:
 - an attraction, in proportion to its listings;
 - one of its ticket-level products, uniformly;
 - a pickup wish: none 50%, shared 25%, private 25%.
@@ -107,7 +107,7 @@ Four more are a short list in `city.py`, checked by hand. Each pair was mapped t
 Only the gap finder reads them. The demand behind each gap Remix is a count of these events, so it is synthetic.
 
 ## Supplier naming and Weaver's rate sheet (synthetic, N1)
-`backend/samesame/data/naming.py`. These parameters were set before measuring.
+`backend/canon/data/naming.py`. These parameters were set before measuring.
 - **Short-code listings:** for 30% of hotels whose name starts with 2–3 distinctive words, one supplier that already lists the hotel loads it again under the initials ("Hilton Garden Inn Dubai Deira" → "HGI Dubai Deira"; never ending on Al/Le/El). The listing copies the source's address, keeps its phone 70% of the time, moves the pin ~25 m, and has **no photos**. The golden-case hotel is skipped.
 - **Their room names:** 40% "<hotel> <room>" ("Hyatt Place Superior King"), 30% "<CODE> <abbreviations>" ("HP SUP KG CV"), the rest as the supplier normally writes them. The entry room is only the hotel ("Hyatt Place Room" / "HP Room") 35% of the time.
 - **Prices:** copied from the source listing's rates with ±3% noise. These listings have no booking-log history, but the Promise model is per supplier, so they are still priced.
@@ -121,7 +121,7 @@ Only the gap finder reads them. The demand behind each gap Remix is a count of t
   - The answer key (`weaver_truth.parquet`) is read only by `eval/sheet_check.py`.
 
 ## Plover's group-rate workbook (synthetic, C1)
-`backend/samesame/data/naming.py: plover_workbook`, written to `data/build/sheets/plover_group_rates.xlsx`.
+`backend/canon/data/naming.py: plover_workbook`, written to `data/build/sheets/plover_group_rates.xlsx`.
 - Uses the price-grid layout real supplier contracts use:
   - a title and a booking-window row, then a block per hotel (name row, a `Code | Room Type | <season ranges> | EXTRA ADULT | CHILD 4-11 | OCC MAX` header, SUN-WED / THU-SAT and SGL & DBL sub-headers);
   - six 2027 seasons;

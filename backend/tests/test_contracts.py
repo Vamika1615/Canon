@@ -2,7 +2,7 @@
 response_model; this exercises each route so a contract break fails CI, not the demo)."""
 from fastapi.testclient import TestClient
 
-from samesame.api.app import app
+from canon.api.app import app
 
 c = TestClient(app)
 
@@ -10,14 +10,14 @@ c = TestClient(app)
 def test_hotel_search_both_views():
     r = c.get("/api/hotels/search").json()
     assert len(r["today"]) == r["counters"]["raw_listings"]
-    assert len(r["samesame"]) == r["counters"]["unique_hotels"]
+    assert len(r["canon"]) == r["counters"]["unique_hotels"]
     today_ids = {x["card_id"] for x in r["today"]}
-    for card in r["samesame"]:
+    for card in r["canon"]:
         assert set(card["member_ids"]) <= today_ids          # every stack member exists in Today (animation anchors)
         assert card["score"] and all(t["detail"] for t in card["score"])
-    looks = {x["card_id"]: x["lookalike"]["other_card_id"] for x in r["samesame"] if x["lookalike"]}
+    looks = {x["card_id"]: x["lookalike"]["other_card_id"] for x in r["canon"] if x["lookalike"]}
     assert len(looks) >= 2                                   # the Citadines trap at least
-    shown = {x["card_id"] for x in r["samesame"]}
+    shown = {x["card_id"] for x in r["canon"]}
     assert all(other in shown for other in looks.values())   # both pins are on the map
 
 

@@ -1,4 +1,4 @@
-// Mirror of backend/samesame/schemas.py (API payloads). Change both together.
+// Mirror of backend/canon/schemas.py (API payloads). Change both together.
 
 export type Relation = "SAME" | "VARIANT" | "DIFFERENT";
 export type EntityType = "hotel" | "room" | "activity";
@@ -41,7 +41,7 @@ export interface HotelCard {
   sheet_suppliers?: string[]; sheet_rates?: number;
 }
 export interface HotelSearch {
-  params: SearchParams; today: HotelCard[]; samesame: HotelCard[];
+  params: SearchParams; today: HotelCard[]; canon: HotelCard[];
   counters: { raw_listings: number; unique_hotels: number; duplicates_collapsed: number };
   filters: DnaFilter[];
   from_sheets?: SheetOnlyHotel[];
@@ -91,7 +91,7 @@ export interface ActivityVariant {
 export interface ActivityGroup { group_id: string; base_product: string; variants: ActivityVariant[]; description?: WikiText | null }
 export interface ActivitySearch { query: string; raw_count: number; today: ActivityListing[]; groups: ActivityGroup[]; filters: DnaFilter[] }
 
-// Things to do: the learned sightseeing ranking (backend/samesame/discover/)
+// Things to do: the learned sightseeing ranking (backend/canon/discover/)
 export type Party = "family" | "couple" | "friends" | "solo";
 export type DiscoverSort = "canon" | "cheapest_first" | "most_booked";
 export interface DiscoverReason { key: string; label: string; contribution: number }
@@ -119,7 +119,7 @@ export interface ReviewItem {
 export interface ReviewAck { ok: boolean; audit_id: string; streak: number; model_was_right: boolean; truth: Relation }
 
 export interface SimParams { sessions: number; price_sensitivity: number; dup_abandon: number; failure_scale: number; seed: number }
-export interface SimArm { arm: "today" | "samesame"; bookings_per_search: number; failed_at_booking: number; avg_true_cost: number }
+export interface SimArm { arm: "today" | "canon"; bookings_per_search: number; failed_at_booking: number; avg_true_cost: number }
 export interface RemixCase { searches: number; matched_share: number; publishable_remixes: number; bookings_per_1000_searches: number;
   tbo_margin_per_1000_searches: number; agent_saving_per_1000_searches: number; avg_margin_per_booking: number; pessimistic: boolean; note: string }
 export interface SimResult { params: SimParams; arms: SimArm[]; lift_bookings_pct: number; failed_reduction_pct: number; note: string; remix?: RemixCase | null }

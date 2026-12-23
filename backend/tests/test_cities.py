@@ -2,8 +2,8 @@
 sheet, and a sheet covering several cities is split by city."""
 from fastapi.testclient import TestClient
 
-from samesame import config
-from samesame.api.app import app
+from canon import config
+from canon.api.app import app
 
 c = TestClient(app)
 STORK = (config.ROOT / "example_sheets" / "Stork_Dubai_Paris_net_rates_2027_SYNTHETIC.csv").read_bytes()
@@ -17,7 +17,7 @@ def test_meta_lists_both_cities():
 
 def test_pages_stay_in_their_city():
     paris = c.get("/api/hotels/search", params={"city": "paris"}).json()
-    assert paris["params"]["city"] == "Paris" and paris["samesame"]
+    assert paris["params"]["city"] == "Paris" and paris["canon"]
     dubai_ids = {h["hotel_id"] for h in c.get("/api/trips/hotels", params={"city": "dubai"}).json()}
     assert not dubai_ids & {h["hotel_id"] for h in c.get("/api/trips/hotels", params={"city": "paris"}).json()}
     r = c.get("/api/discover", params={"city": "paris", "party": "couple"}).json()

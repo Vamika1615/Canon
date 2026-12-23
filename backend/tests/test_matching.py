@@ -5,10 +5,10 @@ import json
 import numpy as np
 import polars as pl
 
-from samesame import config, store
-from samesame.matching import cluster as clu
-from samesame.matching import hotels as hm
-from samesame.matching import train
+from canon import config, store
+from canon.matching import cluster as clu
+from canon.matching import hotels as hm
+from canon.matching import train
 
 
 def _l(lid, name, lat=25.12, lng=55.20, phone=None, sup="mynah"):

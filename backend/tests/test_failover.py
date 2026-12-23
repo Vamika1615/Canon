@@ -1,7 +1,7 @@
 """The router fails over to SAME twins only. Never a VARIANT, never to worse cancellation terms."""
 import random
 
-from samesame.booking.sandbox import BookableOffer, Profile, book, same_twins
+from canon.booking.sandbox import BookableOffer, Profile, book, same_twins
 
 ALWAYS_FAIL = Profile(0.0, 1.0, 0.0, 0.0)
 ALWAYS_OK = Profile(0.0, 0.0, 0.0, 0.0)

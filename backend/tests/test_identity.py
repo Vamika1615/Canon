@@ -2,8 +2,8 @@
 can say "not sure" without teaching the matcher anything."""
 import json
 
-from samesame import config
-from samesame.matching import hotels as H
+from canon import config
+from canon.matching import hotels as H
 
 
 def _p(*names, lat=25.2, lng=55.3, phone=None, address=""):
@@ -30,7 +30,7 @@ def test_renamed_listing_on_the_same_street_is_compared():
 
 
 def test_not_sure_is_kept_apart_and_teaches_nothing(tmp_path, monkeypatch):
-    from samesame.matching import cluster
+    from canon.matching import cluster
     f = tmp_path / "labels.jsonl"
     f.write_text("\n".join(json.dumps(r) for r in [
         {"action": "label", "audit_id": "au-1", "left": "a", "right": "b", "label": "N"},
@@ -40,6 +40,6 @@ def test_not_sure_is_kept_apart_and_teaches_nothing(tmp_path, monkeypatch):
 
 
 def test_review_items_show_evidence():
-    from samesame import review
+    from canon import review
     hotel = [it for it in review.queue() if it.entity_type == "hotel"]
     assert hotel and all(set(it.evidence) == {"for", "against", "missing"} for it in hotel)

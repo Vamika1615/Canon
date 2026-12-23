@@ -12,3 +12,13 @@ data/models/
 *.tsbuildinfo
 data/imports/
 data/imports_backup_*/
+
+# kept local, never pushed
+*.MP4
+*.mp4
+*.mov
+Canon_Mentor_Briefing.pdf
+Canon_TBO_Hackathon.pptx
+Canon_pitch*.pptx
+.claude/
+docs/

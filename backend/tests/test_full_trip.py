@@ -2,9 +2,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from samesame import service
-from samesame.api.app import app
-from samesame.remix import full_trip as FT
+from canon import service
+from canon.api.app import app
+from canon.remix import full_trip as FT
 
 
 def test_must_dos_are_read_from_bookings():

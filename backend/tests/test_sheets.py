@@ -5,8 +5,8 @@ import polars as pl
 import pytest
 from fastapi.testclient import TestClient
 
-from samesame.api.app import app
-from samesame.ingest import sheet as S
+from canon.api.app import app
+from canon.ingest import sheet as S
 
 client = TestClient(app)
 

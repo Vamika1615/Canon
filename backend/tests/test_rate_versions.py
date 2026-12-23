@@ -1,5 +1,5 @@
 """A supplier's new sheet replaces its old rates without deleting them; rates past their end date are marked expired."""
-from samesame.catalogue.view import versioned
+from canon.catalogue.view import versioned
 
 APPLIED = [{"id": "jan"}, {"id": "feb"}]
 

@@ -1,6 +1,6 @@
 import pytest
 
-from samesame import config, pipeline, store
+from canon import config, pipeline, store
 
 
 def pytest_sessionstart(session):

@@ -1,5 +1,5 @@
 """Bundles: the best feasible bundle per objective, and an honest 'keep the package' / 'no bundle' when nothing passes."""
-from samesame.remix import engine as E
+from canon.remix import engine as E
 
 
 def test_every_package_gets_an_honest_recommendation():

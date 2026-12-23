@@ -5,7 +5,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from samesame.pricing import promise as pm
+from canon.pricing import promise as pm
 
 BUCKETS = ["0-7 days", "15-45 days"]
 
@@ -56,4 +56,4 @@ def test_outcome_shares_sum_to_one():
 
 def test_learns_from_the_log_not_the_generator():
     src = (Path(pm.__file__)).read_text(encoding="utf-8")
-    assert "BEHAVIOUR" not in src and "samesame.data" not in src
+    assert "BEHAVIOUR" not in src and "canon.data" not in src

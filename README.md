@@ -13,7 +13,7 @@ TBO buys the same hotels and tours from many suppliers. Each supplier sends rate
 2. **Match it to what you already sell.** Each hotel is matched to the catalogue (Twin Finder's trained model when the sheet has a location; names, with short codes written out, when it doesn't), to a hotel an earlier sheet added (next year's sheet attaches to this year's hotel), or added as new. Each room maps by its code, its name, or tier + bed + view with the hotel's own name removed.
 3. **A person decides only what's uncertain** (Catalogue → Uncertain matches). Every decision is logged and can be undone. An import is a draft until you add it; removing it takes its hotels and rates back out.
 4. **One catalogue** (Catalogue → Hotels): the suppliers' feeds consolidated (1,267 listings → 312 hotels, look-alikes kept apart) plus everything imported. Hotels a sheet matched carry a **Sheet rates** badge, hotels only a sheet knows about are listed under the ranked ones, and a name search finds any hotel in the catalogue. A hotel's page shows supplier offers ranked on **True Price**, and a **Sheet rates** tab with every imported rate mapped onto its rooms.
-5. **A daily source with history** (`data/imports/rates.db`, SQLite): every upload also lands in two tables, `hotel_rates` and `sightseeing_rates`, one row per rate in the supplier's own words, stamped with the day. Nothing is overwritten; `GET /api/rates/hotels?city=paris&as_of=2027-01-10` (or `/tours`) gives what every supplier offered that day. Blank CSV templates in the common format are on the import pages. Schema: `backend/samesame/catalogue/ratesdb.py`.
+5. **A daily source with history** (`data/imports/rates.db`, SQLite): every upload also lands in two tables, `hotel_rates` and `sightseeing_rates`, one row per rate in the supplier's own words, stamped with the day. Nothing is overwritten; `GET /api/rates/hotels?city=paris&as_of=2027-01-10` (or `/tours`) gives what every supplier offered that day. Blank CSV templates in the common format are on the import pages. Schema: `backend/canon/catalogue/ratesdb.py`.
 
 **Then, because the catalogue knows exactly what is the same:** *Bundles* rebuilds a supplier's tour package from other suppliers' parts, cheaper for the agent and still profitable for TBO (4 of 30 packages pass every rule; 18 products agents search for that nobody sells).
 
@@ -53,7 +53,7 @@ flowchart LR
 
 Samples to try (synthetic, built by the pipeline): **Plover**, a two-tab price grid with five Dubai hotels (one by short code, one not in the catalogue), and **Weaver**, a 136-row flat sheet whose answer key scores the import (28/28 automatic hotel matches and 67/67 room mappings right).
 
-Docs: [DEMO.md](DEMO.md) · [VIDEO_SCRIPT.md](VIDEO_SCRIPT.md) · [QA.md](QA.md) · [METRICS.md](METRICS.md) · [DATA.md](DATA.md) · [PROGRESS.md](PROGRESS.md). The Python package keeps its original name, `samesame`.
+Docs: [DEMO.md](DEMO.md) · [VIDEO_SCRIPT.md](VIDEO_SCRIPT.md) · [QA.md](QA.md) · [METRICS.md](METRICS.md) · [DATA.md](DATA.md) · [PROGRESS.md](PROGRESS.md).
 
 ## Run it
 
@@ -84,7 +84,7 @@ py start.py
 ## Data provenance and licences
 
 - Hotel base truth, river, roads and district outlines: © OpenStreetMap contributors, licensed under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Snapshot in `data/raw/osm/` (see `SNAPSHOT.txt` for timestamps and queries). Pulled once with `backend/scripts/pull_osm.py`.
-- Supplier feeds, room names, offers, activities, the **Plover and Weaver sample sheets**, **bundle parts (tickets, transfers, lunch vouchers, airport cars), booking logs and agent searches**: synthetic, generated with a fixed seed by `python -m samesame.pipeline` (~25 s; `start.py` runs it when needed). Part prices come from disclosed tariffs (DATA.md), set before any Remix result was computed.
+- Supplier feeds, room names, offers, activities, the **Plover and Weaver sample sheets**, **bundle parts (tickets, transfers, lunch vouchers, airport cars), booking logs and agent searches**: synthetic, generated with a fixed seed by `python -m canon.pipeline` (~25 s; `start.py` runs it when needed). Part prices come from disclosed tariffs (DATA.md), set before any Remix result was computed.
 - Images: Wikimedia Commons photos (credited, licences in `data/raw/wiki`), stock photos labelled "not this exact place", and procedural fallbacks labelled "illustrative".
 - **[DATA.md](DATA.md)** lists exactly what is real, what is synthetic, and the few fixed inputs (the brief's golden-case offers).
 - The first build downloads the MiniLM sentence-embedding model (87 MB) into `data/models/` once; after that everything runs offline. Without network the matcher drops that one feature and records it in `data/build/matcher.json`.

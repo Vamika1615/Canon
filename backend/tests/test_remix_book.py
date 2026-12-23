@@ -1,11 +1,11 @@
 """Booking a Remix: per-part failover to SAME twins only, compensation when a part can't be secured, seeds reproduce."""
 from fastapi.testclient import TestClient
 
-from samesame import store
-from samesame.remix import book as rb
-from samesame.remix import engine as E
-from samesame.remix import service as rs
-from samesame.api.app import app
+from canon import store
+from canon.remix import book as rb
+from canon.remix import engine as E
+from canon.remix import service as rs
+from canon.api.app import app
 
 client = TestClient(app)
 
@@ -85,7 +85,7 @@ def test_no_remix_number_is_typed_in():
 
 
 def test_gap_remixes_are_new_products_and_approvals_are_reversible():
-    from samesame.remix import approvals, gaps
+    from canon.remix import approvals, gaps
     rs_ = gaps.find(E.Settings())
     ready = [r for r in rs_ if r["status"] == "ready"]
     assert ready
@@ -105,14 +105,14 @@ def test_gap_remixes_are_new_products_and_approvals_are_reversible():
 
 
 def test_gap_booking_refunds_when_no_package_exists():
-    from samesame.remix import gaps
+    from canon.remix import gaps
     r = next(r for r in gaps.find(E.Settings()) if r["status"] == "ready")
     outcomes = {rb.book(r, seed)["outcome"] for seed in range(1, 401)}
     assert "compensated" not in outcomes          # nothing to fall back to: unwinding ends in a refund ("failed")
 
 
 def test_connected_trip_is_one_product_with_honest_parts():
-    from samesame.remix import trip
+    from canon.remix import trip
     t = trip.build(E.Settings())
     assert t["promise"] == __import__("pytest").approx(t["hotel"]["p_secure"] * t["arrival"]["p_secure"] * t["departure"]["p_secure"]
                                                        * t["activity"]["promise"], abs=1e-3)

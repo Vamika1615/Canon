@@ -5,9 +5,9 @@ import openpyxl
 import pytest
 from fastapi.testclient import TestClient
 
-from samesame.api.app import app
-from samesame.ingest import layouts as L
-from samesame.ingest import sheet as S
+from canon.api.app import app
+from canon.ingest import layouts as L
+from canon.ingest import sheet as S
 
 client = TestClient(app)
 
@@ -99,8 +99,8 @@ def test_import_lifecycle(plover):
     assert d["kind"] == "inventory" and d["rates"] and all(x["room_id"] for x in d["rates"]) and d["conditions"]
     # the agent's Hotels search shows both: matched hotels in the search carry the sheet's rates, sheet-only hotels are listed after
     srch = client.get("/api/hotels/search").json()
-    in_area = {c["cluster_id"] for c in srch["samesame"]}
-    for c in srch["samesame"]:
+    in_area = {c["cluster_id"] for c in srch["canon"]}
+    for c in srch["canon"]:
         assert (c["sheet_rates"] > 0) == any(h["final"]["id"] == c["cluster_id"] for h in matched)
         assert (c["sheet_suppliers"] == ["Plover"]) == (c["sheet_rates"] > 0)
     assert in_area & {h["final"]["id"] for h in matched}

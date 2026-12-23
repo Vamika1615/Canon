@@ -24,11 +24,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "data" / "raw" / "wiki"
 PHOTOS = OUT / "photos"
-UA = {"User-Agent": "SameSame-hackathon/0.1 (offline demo; contact aryandahiya1706@gmail.com)"}
+UA = {"User-Agent": "Canon-hackathon/0.1 (offline demo; contact aryandahiya1706@gmail.com)"}
 FREE = re.compile(r"^(cc0|cc[- ]by(-sa)?( \d\.\d)?|public domain|pd)", re.I)
 WIDTH = 500                       # a standard Wikimedia thumbnail step (pre-rendered, fast)
 sys.path.insert(0, str(ROOT / "backend"))
-from samesame import city  # noqa: E402  (stdlib-only module)
+from canon import city  # noqa: E402  (stdlib-only module)
 
 DEMO = city.DEMO_AREA[1:]
 

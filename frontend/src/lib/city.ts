@@ -1,4 +1,4 @@
-/** The only place the frontend names a city. Mirrors backend/samesame/city.py. */
+/** The only place the frontend names a city. Mirrors backend/canon/city.py. */
 export const CITY = "Dubai";
 export const MAP_CENTER: [number, number] = [25.22, 55.28];
 export const MAP_ZOOM = 11;

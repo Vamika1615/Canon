@@ -48,15 +48,15 @@ supplier sheet ─► layout reader ─► name + room matching ─► draft imp
 
 | Part | Where | What it does |
 |---|---|---|
-| **Layout reader** | `backend/samesame/ingest/layouts.py` | Detects the layout. Reads seasons, weekday columns, occupancy, codes and extras. Forward-fills merged headers. Treats each tab as a rate plan. Classifies footnotes. Refuses contract workbooks (rack, net and promo side by side) with a clear message. |
-| **Import engine** | `backend/samesame/ingest/sheet.py` | Matches hotels (model or strict name rule) and rooms (code → name → tier/bed/view). |
-| **Imports store** | `backend/samesame/catalogue/imports.py` | Keeps each import in `data/imports/<id>/`: the original file, the result and a status (draft, applied or removed). Decisions go to an append-only log; undo appends a row. |
-| **Catalogue view** | `backend/samesame/catalogue/view.py` | Rebuilds the catalogue from inventory + applied imports + decisions, and caches it until a file changes. |
-| **Room model** | `backend/samesame/matching/room_model.py` | LightGBM "same room?" scorer on top of the room parser: name similarity, tier/bed/view agreement, Rate DNA prices, context. Never merges rooms that state a different bed or view. Names it can't place go to a person with its pick (right 13 of 13). |
-| **Rate DNA** | `backend/samesame/matching/rate_dna.py` | Reads each rate's text ("Incl. ABF cxl free till 72h") into board, cancellation and window; a window the text doesn't give comes from the supplier contract. True Price uses these terms. |
-| **Tour model** | `backend/samesame/variants/dna.py`, `variants/tour_model.py` | Tour DNA v2 (group, guide language, time slots, "private car" = private transfer) plus a LightGBM "same tour?" scorer for listings the rules can't place. Compares only listings of one attraction: about 150 ms per 1,000 listings. |
+| **Layout reader** | `backend/canon/ingest/layouts.py` | Detects the layout. Reads seasons, weekday columns, occupancy, codes and extras. Forward-fills merged headers. Treats each tab as a rate plan. Classifies footnotes. Refuses contract workbooks (rack, net and promo side by side) with a clear message. |
+| **Import engine** | `backend/canon/ingest/sheet.py` | Matches hotels (model or strict name rule) and rooms (code → name → tier/bed/view). |
+| **Imports store** | `backend/canon/catalogue/imports.py` | Keeps each import in `data/imports/<id>/`: the original file, the result and a status (draft, applied or removed). Decisions go to an append-only log; undo appends a row. |
+| **Catalogue view** | `backend/canon/catalogue/view.py` | Rebuilds the catalogue from inventory + applied imports + decisions, and caches it until a file changes. |
+| **Room model** | `backend/canon/matching/room_model.py` | LightGBM "same room?" scorer on top of the room parser: name similarity, tier/bed/view agreement, Rate DNA prices, context. Never merges rooms that state a different bed or view. Names it can't place go to a person with its pick (right 13 of 13). |
+| **Rate DNA** | `backend/canon/matching/rate_dna.py` | Reads each rate's text ("Incl. ABF cxl free till 72h") into board, cancellation and window; a window the text doesn't give comes from the supplier contract. True Price uses these terms. |
+| **Tour model** | `backend/canon/variants/dna.py`, `variants/tour_model.py` | Tour DNA v2 (group, guide language, time slots, "private car" = private transfer) plus a LightGBM "same tour?" scorer for listings the rules can't place. Compares only listings of one attraction: about 150 ms per 1,000 listings. |
 | **Hotel engine** | `service.py`, `store.py` | Clusters 1,267 supplier listings into 312 hotels, ranks them, computes True Price, books with failover. |
-| **API** | `backend/samesame/api/app.py` (FastAPI) | `/api/imports/*`, `/api/catalogue/*`, `/api/hotels/*`, `/api/activities/*`, `/api/remix/*`, … |
+| **API** | `backend/canon/api/app.py` (FastAPI) | `/api/imports/*`, `/api/catalogue/*`, `/api/hotels/*`, `/api/activities/*`, `/api/remix/*`, … |
 | **Frontend** | `frontend/` (React + Vite + Tailwind) | Built once, then served by the backend at http://localhost:8000. |
 
 **The data:**
@@ -130,7 +130,7 @@ The top bar has three sections. Press `.` to show the presenter step indicator, 
 
 **Things to do `/things-to-do`: every tour in the city, ranked for one client.**
 - **The client:** family, couple, friends or solo; the zone they stay in; the agent's market.
-- **The ranking:** a LightGBM LambdaRank model (`backend/samesame/discover/`) trained on 16,000 synthetic agent sessions. It learns from bookings of each product (summed across suppliers through Variant DNA), how well it fits the client type, distance, rating, price, duration and supplier reliability. No LLM.
+- **The ranking:** a LightGBM LambdaRank model (`backend/canon/discover/`) trained on 16,000 synthetic agent sessions. It learns from bookings of each product (summed across suppliers through Variant DNA), how well it fits the client type, distance, rating, price, duration and supplier reliability. No LLM.
 - **Three orderings:** Canon ranking, Cheapest first and Most booked. Each card shows how far the model moved it from cheapest-first.
 - **Why:** chips and a hover panel come from LightGBM's own per-feature contributions.
 - **Variety:** at most 2 products per attraction in the top 10.

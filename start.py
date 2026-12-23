@@ -107,10 +107,10 @@ def ensure_node():
 
 def ensure_pipeline(force):
     manifest = ROOT / "data" / "build" / "manifest.json"
-    pkg = BACKEND / "samesame"
+    pkg = BACKEND / "canon"
     gen = [pkg / "pipeline.py", pkg / "pricing" / "promise.py", *[f for d in ("data", "matching", "variants", "eval", "discover") for f in (pkg / d).glob("*.py")]]
     if force or not manifest.exists() or manifest.stat().st_mtime < max(p.stat().st_mtime for p in gen):
-        run([VPY, "-m", "samesame.pipeline"], cwd=BACKEND)
+        run([VPY, "-m", "canon.pipeline"], cwd=BACKEND)
 
 
 def ensure_frontend_build(npm, force):
@@ -182,7 +182,7 @@ def main():
 
     procs = []
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
-    api_cmd = [str(VPY), "-m", "uvicorn", "samesame.api.app:app", "--host", "127.0.0.1", "--port", str(API_PORT)]
+    api_cmd = [str(VPY), "-m", "uvicorn", "canon.api.app:app", "--host", "127.0.0.1", "--port", str(API_PORT)]
     if args.demo:
         ensure_frontend_build(npm, args.rebuild)
         procs.append(subprocess.Popen(api_cmd, cwd=BACKEND, env=env))

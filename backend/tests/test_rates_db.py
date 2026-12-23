@@ -4,10 +4,10 @@ from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
-from samesame import config
-from samesame.api.app import app
-from samesame.catalogue import imports as I
-from samesame.catalogue import ratesdb
+from canon import config
+from canon.api.app import app
+from canon.catalogue import imports as I
+from canon.catalogue import ratesdb
 
 HOTEL_HEAD = ",".join(ratesdb.TEMPLATES["hotels"])
 TOUR_HEAD = ",".join(ratesdb.TEMPLATES["tours"])

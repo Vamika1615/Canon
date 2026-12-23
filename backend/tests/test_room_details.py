@@ -1,6 +1,6 @@
 """Room details beyond type, bed and view: who fits, smoking, and the sheet's tax and rate-plan columns."""
-from samesame.ingest import sheet as S
-from samesame.matching import rooms as R
+from canon.ingest import sheet as S
+from canon.matching import rooms as R
 
 
 def test_occupancy_and_smoking_from_the_name():

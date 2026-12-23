@@ -33,7 +33,7 @@ USER user
 ENV HOME=/home/user PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1
 WORKDIR /app/backend
 # Builds data/build (feeds, matcher, Promise model, Remix, metrics); downloads the MiniLM model into data/models.
-RUN python -m samesame.pipeline
+RUN python -m canon.pipeline
 
 EXPOSE 7860
-CMD ["python", "-m", "uvicorn", "samesame.api.app:app", "--host", "0.0.0.0", "--port", "7860"]
+CMD ["python", "-m", "uvicorn", "canon.api.app:app", "--host", "0.0.0.0", "--port", "7860"]

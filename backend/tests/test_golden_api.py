@@ -7,8 +7,8 @@ router only ever fails over to a SAME twin.
 import pytest
 from fastapi.testclient import TestClient
 
-from samesame import store
-from samesame.api.app import app
+from canon import store
+from canon.api.app import app
 
 client = TestClient(app)
 

@@ -1,13 +1,13 @@
 """The blind test set must never reach training or tuning code.
 
-Only samesame/eval/ (metrics reporting) and the labelling tool may reference it.
+Only canon/eval/ (metrics reporting) and the labelling tool may reference it.
 This is a static check: any other module that mentions config.BLIND or a data/blind
 path fails the build.
 """
 import re
 from pathlib import Path
 
-PKG = Path(__file__).resolve().parents[1] / "samesame"
+PKG = Path(__file__).resolve().parents[1] / "canon"
 ALLOWED = {PKG / "config.py"}                      # defines the path
 ALLOWED_DIRS = {PKG / "eval", PKG / "labelling"}   # read it, never train on it
 PATTERN = re.compile(r"\bBLIND\b|data[/\\]+blind|[\"']blind[\"']")

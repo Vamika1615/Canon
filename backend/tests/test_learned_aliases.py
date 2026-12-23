@@ -2,7 +2,7 @@
 undoing the decision forgets it."""
 from fastapi.testclient import TestClient
 
-from samesame.api.app import app
+from canon.api.app import app
 
 HEAD = "Hotel Name,Address,Latitude,Longitude,Tel,Stars,Room Type,Board,Net Rate (INR),Cancellation\n"
 LEVA = "LEVA H&S DT,\"Al Wasl, Dubai\",25.19845,55.26502,,4.0,{room},RO,{price},NRF\n"

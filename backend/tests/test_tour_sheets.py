@@ -2,8 +2,8 @@
 applied rows show up on the product; and hotel / sightseeing sheets sent to the wrong importer are refused plainly."""
 from fastapi.testclient import TestClient
 
-from samesame import config
-from samesame.api.app import app
+from canon import config
+from canon.api.app import app
 
 KITE = config.ROOT / "example_sheets" / "Kite_Tours_Dubai_sightseeing_2027_SYNTHETIC.csv"
 HOTEL = (config.ROOT / "example_sheets" / "Lapwing_Dubai_net_rates_2027_SYNTHETIC.csv").read_bytes()

@@ -7,7 +7,7 @@ The point that must survive: A is cheaper on sticker, clearly dearer on True Pri
 """
 import pytest
 
-from samesame.pricing.true_price import Need, Risk, compute
+from canon.pricing.true_price import Need, Risk, compute
 
 NEEDS = [Need("breakfast", "Breakfast", 2 * 3 * 550, "2 x 3 x ₹550")]
 KESTREL = Risk("Kestrel", p_price_change=0.18, p_sold_out=0.06, p_error=0.02, exp_increase_pct=0.09)   # honours 74%

@@ -3,9 +3,9 @@ from dataclasses import replace
 
 import pytest
 
-from samesame import store
-from samesame.data.components import minutes
-from samesame.remix import engine as E
+from canon import store
+from canon.data.components import minutes
+from canon.remix import engine as E
 
 DEMO = E.Settings()
 

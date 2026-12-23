@@ -4,9 +4,9 @@ import json
 import numpy as np
 import pytest
 
-from samesame import config, store
-from samesame.matching import rate_dna, room_model
-from samesame.variants import dna, tour_model
+from canon import config, store
+from canon.matching import rate_dna, room_model
+from canon.variants import dna, tour_model
 
 
 @pytest.mark.parametrize("text,board,days,source", [
@@ -52,7 +52,7 @@ def test_room_never_merge_rule():
 
 
 def test_unread_room_reaches_review_with_the_models_pick():
-    from samesame import review
+    from canon import review
     items, _ = review._items()
     rooms = [i for i in items if i.entity_type == "room" and any("room model" in r.lower() for r in i.reasons)]
     assert rooms, "rooms named only after the hotel should be in the queue with the model's suggestion"

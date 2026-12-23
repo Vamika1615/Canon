@@ -1,4 +1,4 @@
-"""One-off pull of the OpenStreetMap snapshot SameSame is built on.
+"""One-off pull of the OpenStreetMap snapshot Canon is built on.
 
 Run once with network access; the outputs are committed so nothing depends on the
 network again. Stdlib only, so it runs before the venv exists.
@@ -7,7 +7,7 @@ network again. Stdlib only, so it runs before the venv exists.
     python backend/scripts/pull_osm.py paris     # another city -> data/raw/osm/paris/
 
 Outputs (data/raw/osm/):
-  hotels_raw.json      every tourism=hotel in the city (samesame/city.py) (nodes/ways/relations, with centers)
+  hotels_raw.json      every tourism=hotel in the city (canon/city.py) (nodes/ways/relations, with centers)
   basemap.geojson      river, major roads and district outlines, simplified for an offline map
   SNAPSHOT.txt         timestamp + query provenance
 
@@ -25,10 +25,10 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "data" / "raw" / "osm"
 ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
              "https://overpass.kumi.systems/api/interpreter"]
-UA = "SameSame-hackathon/0.1 (offline snapshot, one-off)"
+UA = "Canon-hackathon/0.1 (offline snapshot, one-off)"
 
 sys.path.insert(0, str(ROOT / "backend"))
-from samesame import city  # noqa: E402  (stdlib-only module: no venv needed)
+from canon import city  # noqa: E402  (stdlib-only module: no venv needed)
 
 CITY_ID = sys.argv[1] if len(sys.argv) > 1 else "dubai"
 if CITY_ID != "dubai":
@@ -164,7 +164,7 @@ def main():
     print(f"  basemap features: {counts}")
 
     (OUT / "SNAPSHOT.txt").write_text(
-        "OpenStreetMap snapshot for SameSame (data (c) OpenStreetMap contributors, ODbL 1.0)\n"
+        "OpenStreetMap snapshot for Canon (data (c) OpenStreetMap contributors, ODbL 1.0)\n"
         f"pulled_at_utc: {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}\n"
         + "".join(f"osm_base[{k}]: {v}\n" for k, v in stamps.items())
         + "".join(f"query[{k}]: {q}\n" for k, q in QUERIES.items()),

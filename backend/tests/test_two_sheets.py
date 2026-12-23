@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from samesame.api.app import app
-from samesame.ingest import layouts
+from canon.api.app import app
+from canon.ingest import layouts
 
 SHEETS = Path(__file__).resolve().parents[2] / "example_sheets"
 A, B = "Lapwing_Dubai_net_rates_2027_SYNTHETIC.csv", "Curlew_hotel_contract_2027_SYNTHETIC.xlsx"

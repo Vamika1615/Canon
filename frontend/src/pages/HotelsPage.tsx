@@ -13,7 +13,7 @@ import { useCity } from "@/lib/useCity";
 import { ImportButton } from "@/components/ImportButton";
 import { WhyChips } from "@/components/WhyChips";
 
-type View = "today" | "samesame";
+type View = "today" | "canon";
 const SPRING = { type: "tween", ease: [0.22, 1, 0.36, 1], duration: 0.55 } as const;
 
 export default function HotelsPage() {
@@ -49,7 +49,7 @@ function LookalikeAlert({ looks }: { looks: HotelCard[] }) {
 function Listing({ data }: { data: HotelSearch }) {
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
-  const view: View = params.get("view") === "today" ? "today" : "samesame";
+  const view: View = params.get("view") === "today" ? "today" : "canon";
   const focusLookalike = params.get("focus") === "lookalike";
   const [active, setActive] = useState<string[]>([]);
   const [hover, setHover] = useState<string | null>(null);
@@ -61,11 +61,11 @@ function Listing({ data }: { data: HotelSearch }) {
     if (v === "today") next.delete("focus");
     setParams(next, { replace: true });
   }, [params, setParams]);
-  usePresenterAction(useCallback(() => setView(view === "today" ? "samesame" : "today"), [view, setView]));
+  usePresenterAction(useCallback(() => setView(view === "today" ? "canon" : "today"), [view, setView]));
 
   const anchor: [number, number] = [data.params.area_lat, data.params.area_lng];
-  const all = view === "today" ? data.today : data.samesame;
-  const priceOf = (c: HotelCard) => (view === "samesame" ? c.true_price_from ?? c.from_price : c.from_price);
+  const all = view === "today" ? data.today : data.canon;
+  const priceOf = (c: HotelCard) => (view === "canon" ? c.true_price_from ?? c.from_price : c.from_price);
   const bounds = useMemo(() => { const ps = all.map(priceOf); return [Math.floor(Math.min(...ps) / 1000) * 1000, Math.ceil(Math.max(...ps) / 1000) * 1000] as const; },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [all, view]);
@@ -78,10 +78,10 @@ function Listing({ data }: { data: HotelSearch }) {
   // memoised so hovering a card doesn't rebuild the pins and re-fit the map the user may have panned
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const cards = useMemo(() => sortCards(all.filter(pass), f.sort, view, anchor, priceOf), [all, view, active, f]);
-  const looks = useMemo(() => (view === "samesame" ? cards.filter((c) => c.lookalike) : []), [cards, view]);   // only while both are on screen
+  const looks = useMemo(() => (view === "canon" ? cards.filter((c) => c.lookalike) : []), [cards, view]);   // only while both are on screen
 
   useEffect(() => {
-    if (view === "samesame" && focusLookalike && looks[0]) {
+    if (view === "canon" && focusLookalike && looks[0]) {
       const t = setTimeout(() => document.getElementById(`card-${looks[0].cluster_id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 650);
       return () => clearTimeout(t);
     }
@@ -91,16 +91,16 @@ function Listing({ data }: { data: HotelSearch }) {
     const a: Pin = { id: "anchor", lat: data.params.area_lat, lng: data.params.area_lng, label: data.params.area.split(" ·")[0], tone: "anchor", permanent: true };
     const base = cards.map((c, i) => ({
       id: c.cluster_id, lat: c.lat, lng: c.lng, label: view === "today" ? `${c.name} · ${c.supplier}` : `#${c.rank} ${c.name}`,
-      tone: view === "samesame" && c.lookalike ? "danger" as const : "accent" as const,
-      permanent: view === "samesame" && !!c.lookalike,
+      tone: view === "canon" && c.lookalike ? "danger" as const : "accent" as const,
+      permanent: view === "canon" && !!c.lookalike,
       // price pins for the top of the list (and look-alikes); the rest stay dots so the map doesn't pile up
-      badge: view === "samesame" && (i < 8 || !!c.lookalike) ? inr(priceOf(c)) : undefined,
+      badge: view === "canon" && (i < 8 || !!c.lookalike) ? inr(priceOf(c)) : undefined,
     }));
     return [a, ...base];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, view, cards]);
   const lines = useMemo<MapLine[]>(() => {
-    if (view !== "samesame" || looks.length < 2) return [];
+    if (view !== "canon" || looks.length < 2) return [];
     const [a, b] = looks;
     return [{ from: [a.lat, a.lng], to: [b.lat, b.lng], label: `${Math.round(a.lookalike!.distance_m)} m` }];
   }, [view, looks]);
@@ -115,7 +115,7 @@ function Listing({ data }: { data: HotelSearch }) {
       <FilterBar data={data} active={active} toggle={toggle} f={f} setF={setF} view={view} bounds={bounds} shown={cards.length} total={all.length}
         onClear={() => { setF(NO_FILTERS); setActive([]); }}
         viewSwitch={<Segmented size="md" value={view} onChange={setView}
-          options={[{ value: "samesame", label: "One per hotel" }, { value: "today", label: "Raw listings" }]} />} />
+          options={[{ value: "canon", label: "One per hotel" }, { value: "today", label: "Raw listings" }]} />} />
       {view === "today" && active.length > 0 && <div className="mt-2 text-sm text-sun-700">Suppliers write "BB NRF" or "Incl. ABF", never "breakfast", so a keyword filter misses most of them.</div>}
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
@@ -136,7 +136,7 @@ function Listing({ data }: { data: HotelSearch }) {
                     onHover={setHover} onOpen={() => nav(`/hotels/${card.cluster_id}`)} />))}
             </div>
           </LayoutGroup>
-          {view === "samesame" && !!data.from_sheets?.length && <FromSheets hotels={data.from_sheets} />}
+          {view === "canon" && !!data.from_sheets?.length && <FromSheets hotels={data.from_sheets} />}
         </div>
         <aside className="hidden lg:block">
           <div className="sticky top-[148px] space-y-3">
@@ -354,7 +354,7 @@ function FilterBar({ data, active, toggle, f, setF, view, bounds, shown, total, 
     bounds: readonly [number, number]; shown: number; total: number; onClear: () => void; viewSwitch?: ReactNode }) {
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF({ ...f, [k]: v });
   const [lo, hi] = bounds;
-  const grouped = view === "samesame";
+  const grouped = view === "canon";
   const filtered = active.length > 0 || f.stars != null || f.within != null || f.maxPrice != null || f.reliable || f.sheets;
   const priceWord = grouped ? "True Price" : "Price";
   return (

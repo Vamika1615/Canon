@@ -6,10 +6,10 @@ import numpy as np
 
 import polars as pl
 
-from samesame import config, store
-from samesame.data import feeds, osm_base, world
-from samesame.ranking.score import haversine_m
-from samesame.service import promise
+from canon import config, store
+from canon.data import feeds, osm_base, world
+from canon.ranking.score import haversine_m
+from canon.service import promise
 
 
 def _t(name):
@@ -74,7 +74,7 @@ def test_generation_is_deterministic():
 
 def test_truth_tables_stay_out_of_the_app():
     """Only the generator, the pipeline, evaluation, the trainer (labels) and store.py's two world_* helpers may read truth."""
-    root = Path(__file__).resolve().parents[1] / "samesame"
+    root = Path(__file__).resolve().parents[1] / "canon"
     allowed = {"store.py", "pipeline.py", "matching/train.py"}
     for f in root.rglob("*.py"):
         rel = f.relative_to(root)
@@ -85,7 +85,7 @@ def test_truth_tables_stay_out_of_the_app():
 
 def test_listing_ids_unique():
     import polars as pl
-    from samesame import config
+    from canon import config
     for t in ("hotel_listings", "activity_listings"):
         ids = pl.read_parquet(config.BUILD / f"{t}.parquet")["listing_id"]
         assert ids.n_unique() == len(ids)
@@ -94,8 +94,8 @@ def test_listing_ids_unique():
 
 def test_photos_are_credited_free_and_never_shared_by_neighbours():
     import re as _re
-    from samesame.data.images_gen import STOCK_REUSE_MIN_M
-    from samesame.ranking.score import haversine_m
+    from canon.data.images_gen import STOCK_REUSE_MIN_M
+    from canon.ranking.score import haversine_m
     imgs = [i for i in _t("images") if i["derived_from"] is None] if (config.BUILD / "images.parquet").exists() else []
     hotels = {h["hotel_id"]: h for h in _t("base_hotels")}
     users: dict = {}

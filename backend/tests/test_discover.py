@@ -3,9 +3,9 @@ import json
 
 from fastapi.testclient import TestClient
 
-from samesame.api.app import app
-from samesame.discover import features as F
-from samesame.discover import model as M
+from canon.api.app import app
+from canon.discover import features as F
+from canon.discover import model as M
 
 c = TestClient(app)
 
@@ -61,7 +61,7 @@ def test_time_split_has_no_leak():
 
 def test_product_page_lists_every_supplier_listing():
     from fastapi.testclient import TestClient
-    from samesame.api.app import app
+    from canon.api.app import app
     c = TestClient(app)
     top = c.get("/api/discover").json()["items"][0]
     p = c.get(f"/api/discover/{top['product_id']}").json()

@@ -2,10 +2,10 @@
 import polars as pl
 import pytest
 
-from samesame import config
-from samesame.data.naming import short_code
-from samesame.matching import hotels as hm
-from samesame.matching import rooms as rm
+from canon import config
+from canon.data.naming import short_code
+from canon.matching import hotels as hm
+from canon.matching import rooms as rm
 
 
 def _p(name):
