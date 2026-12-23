@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ErrorState, Loading } from "@/components/States";
 import { StatusPill, Terms } from "@/components/RateGrid";
 import { Tip, cn } from "@/components/ui";
-import { ImportKind, UploadBox, importAny, importPath, post, when } from "@/pages/ImportPage";
+import { DailySource, ImportKind, UploadBox, importAny, importPath, post, when } from "@/pages/ImportPage";
 
 type Listing = { imports: ImportMeta[]; samples: { name: string; supplier: string; description: string }[] };
 const money = (n: number | null, cur: string | null) => n == null ? "—" : `${cur ?? ""} ${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`.trim();
@@ -43,6 +43,7 @@ export default function TourImportPage() {
         <aside className="space-y-6 lg:sticky lg:top-[132px] lg:self-start">
           <UploadBox busy={busy} onUpload={upload} title="Drop a supplier sheet here"
             hint="CSV or Excel, one row per tour: tour name, price, and any of pickup, start time, duration, meals, cancellation." />
+          <DailySource kind="tours" stamp={list} />
           {list && list.samples.map((s) => (
             <div key={s.name} className="rounded-xl border border-paper-line bg-paper p-3">
               <button onClick={() => run(post(`/api/tour-imports/samples/${s.name}`))} disabled={busy}

@@ -84,7 +84,8 @@ def parse_rows(data: bytes, filename: str) -> tuple[list[dict], dict]:
                      "star": _num(get(r, "star")), "room": get(r, "room"), "code": get(r, "code") or None, "meal": get(r, "meal") or None,
                      "price": _num(get(r, "price")), "cancel": get(r, "cancel") or None,
                      "adults": _num(get(r, "adults")), "children": _num(get(r, "children")), "smoking": get(r, "smoking") or None,
-                     "tax": get(r, "tax") or None, "plan": get(r, "plan") or None,
+                     "tax": get(r, "tax") or None, "currency": get(r, "currency").upper() or None,
+                     "city_text": get(r, "destination") or None, "plan": get(r, "plan") or None,
                      "valid_from": layouts.one_date(get(r, "valid_from")) if get(r, "valid_from") else None,
                      "valid_to": layouts.one_date(get(r, "valid_to")) if get(r, "valid_to") else None})
     info = {"notes": notes, "columns": {f: headers[i] for f, i in cols.items()}, "column_how": how, "unused_columns": unused, "rows": len(rows),
@@ -185,20 +186,21 @@ def _flat_listings(rows: list[dict], currency: str | None, notes: list[str] | No
             if r["price"] is not None:
                 room["prices"].append({"meal": r["meal"], "price": r["price"], "cancel": r["cancel"]})
         out.append({"listing_id": f"sheet:{i + 1}", "supplier_id": SUPPLIER, "name": first["name"], "address": first["address"], "city": first["city"],
+                    "city_text": first["city_text"],
                     "phone": next((r["phone"] for r in rs if r["phone"]), None), "lat": first["lat"], "lng": first["lng"],
                     "star": stars[0] if stars else None, "amenities": [], "postcode": None, "checkin_time": None,
                     "rows": [r["row"] for r in rs], "rooms": list(rooms.values()), "conditions": conds, "tabs": [], "name_from_file": False,
                     "rates": [{"room": r["room"], "code": r["code"], "plan": r["plan"] or r["meal"] or "Rate",
                                "season_from": r["valid_from"] or (valid and valid["from"]), "season_to": r["valid_to"] or (valid and valid["to"]),
                                "season": (f"{r['valid_from'] or valid['from']} – {r['valid_to'] or valid['to']}" if (r["valid_from"] or valid) else None), "days": None, "occupancy": f"{r['adults']:g}" if r["adults"] is not None else None,
-                               "price": r["price"], "currency": currency, "meal": r["meal"], "cancel": r["cancel"], "tax": r["tax"],
+                               "price": r["price"], "currency": r["currency"] or currency, "meal": r["meal"], "cancel": r["cancel"], "tax": r["tax"],
                                "row": r["row"]} for r in rs if r["price"] is not None]})
     return out
 
 
 def _grid_listings(parsed: dict) -> list[dict]:
     return [{"listing_id": f"sheet:{i + 1}", "supplier_id": SUPPLIER, "name": h["name"], "address": h["address"], "phone": h["phone"],
-             "city": row_city(h.get("city"), h["address"], h["lat"], h["lng"]),
+             "city": row_city(h.get("city"), h["address"], h["lat"], h["lng"]), "city_text": h.get("city"),
              "lat": h["lat"], "lng": h["lng"], "star": h["star"], "amenities": [], "postcode": None, "checkin_time": None,
              "rows": [], "rooms": [{**r, "prices": []} for r in h["rooms"]], "rates": h["rates"], "conditions": h["conditions"],
              "tabs": h["tabs"], "name_from_file": h["name_from_file"]} for i, h in enumerate(parsed["hotels"])]
@@ -462,7 +464,7 @@ def ingest(data: bytes, filename: str, imported: list[dict] | None = None) -> di
         if l["name_from_file"] and r["decision"] == "matched":
             r = {**r, "decision": "review", "why": "The sheet doesn't name the hotel (taken from the file name), so a person confirms it."}
         hotels.append({"sheet_id": l["listing_id"], "name": l["name"], "name_from_file": l["name_from_file"], "address": l["address"],
-                       "city": l.get("city"),
+                       "city": l.get("city"), "city_text": l.get("city_text"),
                        "phone": l["phone"], "lat": l["lat"], "lng": l["lng"], "star": l["star"], "rows": l["rows"], "tabs": l["tabs"],
                        **r, "options": room_options(target or ({"kind": top["kind"], "cluster_id": top["cluster_id"]} if top else None), imp_by_id),
                        "rooms": rooms, "rates": l["rates"], "conditions": l["conditions"]})

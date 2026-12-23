@@ -3,6 +3,7 @@
   data/imports/<import_id>/source.<ext>   the file exactly as uploaded
   data/imports/<import_id>/meta.json      file, supplier, status (draft | applied | removed), timestamps, sha256
   data/imports/<import_id>/result.json    what the import engine read and resolved (ingest/sheet.py)
+  data/imports/rates.db                   every rate of every upload, by day (catalogue/ratesdb.py)
   data/imports/decisions.jsonl            people's decisions, append-only; undo appends a row
 
 An import changes the catalogue only once it is applied. Removing it takes its hotels and rates back out; nothing is
@@ -90,9 +91,11 @@ def source(import_id: str) -> tuple[bytes, str]:
 
 def create(data: bytes, filename: str, supplier: str | None, resolve, kind: str = "hotels") -> tuple[dict, bool]:
     """Store and resolve an upload. resolve(data, filename) -> result. Returns (meta, created?)."""
+    from samesame.catalogue import ratesdb              # it reads imports, so it can't be imported at the top
     sha = hashlib.sha256(data).hexdigest()
     for m in list_meta(kind):
         if m["sha256"] == sha and m["status"] != "removed":
+            ratesdb.save(m, result(m["id"]))            # the same rates, sent again: they hold for today too
             return m, False
     res = resolve(data, filename)                       # raises SheetError before anything is written
     with LOCK:
@@ -106,6 +109,7 @@ def create(data: bytes, filename: str, supplier: str | None, resolve, kind: str 
              "sha256": sha, "stored_as": f"source{ext}", "bytes": len(data), "layout": res["layout"], "summary": res["summary"]}
         _write(d / "result.json", res)
         _write(d / "meta.json", m)
+    ratesdb.save(m, res)
     return m, True
 
 
@@ -127,6 +131,7 @@ def set_status(import_id: str, status: str) -> dict:
 
 def recheck(import_id: str, resolve) -> dict:
     """Resolve the stored file again against today's catalogue (after a rebuild, or after earlier imports changed)."""
+    from samesame.catalogue import ratesdb
     data, filename = source(import_id)
     res = resolve(data, filename)
     with LOCK:
@@ -135,6 +140,7 @@ def recheck(import_id: str, resolve) -> dict:
         m.update(checked_at=_now(), layout=res["layout"], summary=res["summary"])
         _write(d / "result.json", res)
         _write(d / "meta.json", m)
+    ratesdb.reread(m, res)
     return m
 
 

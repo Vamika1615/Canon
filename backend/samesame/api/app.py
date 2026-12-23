@@ -1,18 +1,20 @@
 """FastAPI app. Reads precomputed artifacts; in demo mode also serves the built frontend."""
 import json
 import threading
+from datetime import date
 from functools import lru_cache
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel
 
 from samesame import city, config, find, images, placeholders, review, service, store
 from samesame.catalogue import export as cat_export
 from samesame.catalogue import imports as cat_imports
+from samesame.catalogue import ratesdb
 from samesame.catalogue import view as catalogue
 from samesame.discover import service as discover
 from samesame.ingest import sheet as sheets
@@ -364,6 +366,29 @@ async def import_any(file: UploadFile = File(...), supplier: str | None = Form(N
     except sheets.SheetError as e:
         raise HTTPException(400, str(e))
     return {"kind": kind, "created": created, "id": m["id"]}
+
+
+# ------------------------------------------------------------------ the daily source: two SQLite tables of every upload
+@app.get("/api/rates/summary")
+def rates_summary():
+    return ratesdb.summary()
+
+
+@app.get("/api/rates/template/{kind}")
+def rates_template(kind: Literal["hotels", "tours"]):
+    """The common sheet format: an empty CSV with the headers every supplier can fill in."""
+    name = "hotel_rates_template.csv" if kind == "hotels" else "sightseeing_rates_template.csv"
+    return Response(",".join(ratesdb.TEMPLATES[kind]) + "\r\n", media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.get("/api/rates/{kind}")
+def rates_rows(kind: Literal["hotels", "tours"], city_id: str | None = Query(None, alias="city"), supplier: str | None = None, as_of: date | None = None,
+               uploaded_on: date | None = None, limit: int = Query(500, ge=1, le=5000)):
+    """What suppliers offer on a day (as_of, default today), or exactly what was uploaded on one day (uploaded_on)."""
+    where = city.profile(_city(city_id)).NAME if city_id else None
+    rows = (ratesdb.on_day(kind, uploaded_on.isoformat(), where, supplier) if uploaded_on
+            else ratesdb.current(kind, where, supplier, as_of.isoformat() if as_of else None))
+    return {"total": len(rows), "rows": rows[:limit]}
 
 
 @app.get("/api/imports")

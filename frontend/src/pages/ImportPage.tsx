@@ -57,6 +57,7 @@ export default function ImportPage() {
         <aside className="space-y-6 lg:sticky lg:top-[132px] lg:self-start">
           <UploadBox busy={busy} onUpload={upload} title="Drop a supplier sheet here"
             hint="Hotel rate sheets in any layout, or a sightseeing sheet: Canon tells which from the headers. One sheet can cover several cities." />
+          <DailySource kind="hotels" stamp={list} />
           {list && (
             <div>
               <div className="text-xs font-semibold uppercase tracking-wide text-ink-mute">No sheet handy? Try a sample</div>
@@ -112,6 +113,19 @@ export function UploadBox({ busy, onUpload, title = "Drop a hotel rate sheet her
       <button onClick={() => input.current?.click()} disabled={busy}
         className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent-700 px-4 py-2 text-sm font-semibold text-white hover:bg-accent-900 disabled:opacity-60">
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}Choose a file</button>
+    </div>
+  );
+}
+
+/** The common format for suppliers without a sheet of their own, and what the daily tables hold so far. */
+export function DailySource({ kind, stamp }: { kind: "hotels" | "tours"; stamp: unknown }) {
+  const [s, setS] = useState<{ rows: number; suppliers: number; latest: string | null } | null>(null);
+  useEffect(() => { getJSON<Record<string, NonNullable<typeof s>>>("/api/rates/summary").then((r) => setS(r[kind])).catch(() => setS(null)); }, [kind, stamp]);
+  return (
+    <div className="space-y-1 text-sm">
+      <a href={`/api/rates/template/${kind}`} className="inline-flex items-center gap-1.5 font-semibold text-accent-700 hover:underline">
+        <Download className="h-4 w-4" />Download the blank template (CSV)</a>
+      {s && s.rows > 0 && <div className="text-ink-mute">{s.rows.toLocaleString("en-IN")} rates saved from {s.suppliers} supplier{s.suppliers === 1 ? "" : "s"}, latest {new Date(`${s.latest}T00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</div>}
     </div>
   );
 }

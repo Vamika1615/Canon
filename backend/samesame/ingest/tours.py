@@ -39,6 +39,9 @@ SPELLINGS = {
     "language": ["language", "guide language", "lang"],
     "lat": ["lat", "latitude"],
     "lng": ["lng", "lon", "long", "longitude"],
+    "city": ["city", "destination"],
+    "valid_from": ["valid from", "start date", "from date"],
+    "valid_to": ["valid to", "end date", "to date", "valid until", "valid till"],
     "code": ["code", "product code", "tour code", "sku", "ref", "reference"],
 }
 HOTEL_WORDS = {"room", "room type", "room name", "hotel", "hotel name", "board", "meal plan", "rm type", "property"}
@@ -179,7 +182,9 @@ def ingest(data: bytes, filename: str) -> dict:
         row = {"id": f"t{i}", "row": i, "title": title, "description": get("description") or None, "code": get("code") or None,
                "price": layouts.num(get("price")), "child_price": layouts.num(get("child_price")), "currency": cur,
                "dna": dna, "attraction_id": aid, "attraction": st.attractions[aid]["name"] if aid else (get("attraction") or None),
-               "attraction_how": how, "candidates": []}
+               "attraction_how": how, "candidates": [],
+               "as_written": {**{f: get(f) or None for f in ("city", "pickup", "meals", "duration", "slot", "cancel")}, "lat": lat, "lng": lng,
+                              "valid_from": layouts.one_date(get("valid_from")), "valid_to": layouts.one_date(get("valid_to"))}}
         if aid is None:
             hints = [a for a in how.split("|") if a in st.attractions]
             row["attraction_how"] = "not sure"
