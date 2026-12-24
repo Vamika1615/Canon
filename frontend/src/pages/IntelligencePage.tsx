@@ -185,7 +185,7 @@ function Answer({ m, onAsk }: { m: Msg; onAsk: (q: string) => void }) {
           <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-ink-mute">
             <span>Sources:</span>
             {m.sources.map((s) => <span key={s.label} title={s.detail} className="cursor-help rounded-full border border-sky-200 bg-white/70 px-2 py-0.5">{s.label}</span>)}
-            {m.mode === "offline" && <span className="ml-1">· answered by Canon's rules (no LLM key)</span>}
+            {m.mode === "offline" && <span className="ml-1">· answered by Canon's rules</span>}
           </div>)}
         {!!m.followups?.length && !m.streaming && (
           <div className="mt-3 flex flex-wrap gap-2">
@@ -224,7 +224,7 @@ function Composer({ big, busy, attachment, onSend, onAttach, onDetach, llm }: {
         <input ref={file} type="file" accept=".csv,.xlsx,.xls,.xlsm,.tsv,.txt" className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) onAttach(f); e.target.value = ""; }} />
         <div className="flex items-center gap-2">
-          <span title={llm ? `Answers written by ${llm}, from Canon's tools` : "No LLM key set: Canon's rules pick the tools and write the answer"}
+          <span title={llm ? `${llm} helps select Canon's tools. Questions are sent to the model provider.` : "No LLM key set: Canon's rules pick the tools and write the answer"}
             className="cursor-help rounded-full bg-sky-50 px-3 py-1 text-xs font-medium text-ink-mute">{llm ? llm.replace(/^anthropic\//, "") : "Offline rules"}</span>
           <button onClick={send} disabled={!can} title="Send"
             className={cn("flex h-9 w-9 items-center justify-center rounded-full transition", can ? "bg-accent-700 text-white hover:bg-accent-900" : "bg-sky-100 text-sky-400")}>

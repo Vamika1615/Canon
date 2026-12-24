@@ -2,6 +2,8 @@
 import os
 from pathlib import Path
 
+from dotenv import dotenv_values
+
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 LOW_MEMORY = os.getenv("CANON_LOW_MEMORY") == "1"
@@ -35,7 +37,13 @@ CURRENCY = "INR"
 # LLM is optional. No key -> offline mode (rules + templates + human queue).
 LLM_MODEL = os.environ.get("LLM_MODEL", "anthropic/claude-haiku-5-5")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
-LLM_ENABLED = bool(LLM_API_KEY)
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+if GROQ_API_KEY is None:
+    GROQ_API_KEY = dotenv_values(ROOT / ".env", interpolate=False).get("GROQ_API_KEY")
+GROQ_API_KEY = (GROQ_API_KEY or "").strip()
+if GROQ_API_KEY:
+    LLM_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+LLM_ENABLED = bool(GROQ_API_KEY or LLM_API_KEY)
 USD_INR = 88.0                  # used to report LLM cost in rupees; assumption, update before demo
 
 # True Price assumptions (each one is shown next to its term in the UI)

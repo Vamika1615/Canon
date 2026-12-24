@@ -17,8 +17,32 @@ SHEETS = Path(__file__).resolve().parents[2] / "example_sheets"
 
 @pytest.fixture(autouse=True)
 def fast(monkeypatch):
+    monkeypatch.setattr(config, "GROQ_API_KEY", "")
     monkeypatch.setattr(agent, "STREAM_DELAY", 0)
     monkeypatch.setattr(config, "LLM_ENABLED", False)
+
+
+@pytest.mark.parametrize("status", [200, 429])
+def test_groq_router(tmp_path, monkeypatch, status):
+    import httpx
+    monkeypatch.setattr(config, "INTELLIGENCE", tmp_path)
+    monkeypatch.setattr(config, "GROQ_API_KEY", "test-only")
+    monkeypatch.setattr(config, "LLM_ENABLED", True)
+    requests = []
+
+    def post(url, **kw):
+        requests.append(kw["json"])
+        fn = {"name": "suggest_packages", "arguments": json.dumps({"city": "dubai", "highlights": True})}
+        return httpx.Response(status, request=httpx.Request("POST", url),
+                              json={"choices": [{"message": {"tool_calls": [{"function": fn}]}}]})
+
+    monkeypatch.setattr(httpx, "post", post)
+    c = TestClient(app)
+    chat = c.post("/api/intelligence/chats?city=dubai").json()
+    msg = _done(_ask(c, chat["id"], "Suggest a must-visit package in Dubai"))
+    assert msg["mode"] == ("llm" if status == 200 else "offline")
+    assert msg["blocks"] and len(requests) == 1
+    assert "run_sql" not in [t["function"]["name"] for t in requests[0]["tools"]]
 
 
 def _ask(c: TestClient, chat_id: str, text: str) -> list[dict]:

@@ -242,7 +242,10 @@ def _stream_text(text: str):
 
 
 def _offline(chat: dict, text: str):
-    plan = route(text, chat["context"], bool(chat.get("attachment")))
+    return (yield from _execute(chat, route(text, chat["context"], bool(chat.get("attachment")))))
+
+
+def _execute(chat, plan):
     if not plan:
         msg = ("I couldn't tie that to Canon's data. I can answer questions about suppliers' prices against the market, reliability, "
                "what's in demand, price changes, rate sheets, reports and rate-request emails. Try one of these:")
@@ -314,7 +317,44 @@ def _model() -> str:
     return config.LLM_MODEL.split("/", 1)[1] if config.LLM_MODEL.startswith("anthropic/") else config.LLM_MODEL
 
 
+def _groq_plan(chat, text):
+    """One remote tool selection per question. Files, tool output and history stay local."""
+    import httpx
+
+    definitions = {d["name"]: d for d in T.tool_defs(bool(chat.get("attachment")))
+                   if d["name"] != "run_sql"}
+    tools = [{"type": "function", "function": {"name": name, "description": d["description"],
+              "parameters": d["input_schema"]}} for name, d in definitions.items()]
+    ctx = chat["context"]
+    prompt = ("Select one Canon travel inventory tool. Use suggest_packages for stays and general bundles, "
+              "highlights=true for must-see places, suggest_bundles for sightseeing-only, and in_demand for "
+              "procurement demand. Use INR totals. Omit unknown optional fields. For greetings or unrelated "
+              "questions return no calls. Defaults for follow-ups: " +
+              json.dumps({"city": ctx.get("city") or chat.get("city"), "supplier": ctx.get("supplier")}))
+    response = httpx.post("https://api.groq.com/openai/v1/chat/completions",
+                          headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"}, timeout=12,
+                          json={"model": config.LLM_MODEL, "tools": tools, "tool_choice": "auto",
+                                "max_completion_tokens": 1024, "messages": [
+                                    {"role": "system", "content": prompt},
+                                    {"role": "user", "content": text or "Analyse the attached sheet"}]})
+    response.raise_for_status()
+    calls = response.json()["choices"][0]["message"].get("tool_calls") or []
+    if not calls:
+        return None
+    call, = calls
+    fn = call["function"]
+    name, args = fn["name"], json.loads(fn["arguments"])
+    if name not in definitions or not isinstance(args, dict) or T.validate(name, args):
+        raise ValueError("Invalid tool selection")
+    return [(name, args)]
+
+
 def _llm(chat: dict, text: str):
+    if config.GROQ_API_KEY:
+        plan = _groq_plan(chat, text)
+        if plan:
+            return (yield from _execute(chat, plan))
+        return None
     import anthropic
     client = _client()
     att = _att(chat)
@@ -398,6 +438,7 @@ def turn(chat: dict, text: str):
             yield {"type": "status", "text": f"Model unavailable ({type(e).__name__}); answering from Canon's rules"}
             mode = "offline"
     if res is None:
+        mode = "offline"
         res = yield from _offline(chat, text)
         for b in res["blocks"]:
             yield {"type": "block", "block": b}

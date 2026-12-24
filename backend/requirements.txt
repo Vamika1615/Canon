@@ -1,5 +1,6 @@
 # torch is installed separately by start.py from the CPU-only index (keeps installs small).
 fastapi>=0.115
+python-dotenv>=1.0
 uvicorn>=0.32
 pydantic>=2.9
 duckdb>=1.1
