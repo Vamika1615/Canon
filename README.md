@@ -1,46 +1,133 @@
+<div align="center">
+
 # Canon
 
-**Every supplier sheet, one clean catalogue.**
+### Every supplier sheet, one clean catalogue.
 
-TBO buys the same hotels and tours from many suppliers. Each supplier sends rate sheets in its own layout and names the same hotel and room its own way ("Hyatt Place", "HP", "HYATT PLACE DXB"; "HP SUP KG CV", "Superior Room, 1 King Bed"). Canon turns all of it into one catalogue:
+**[▶ Try the live demo: canon-oirz.onrender.com](https://canon-oirz.onrender.com)**
 
-1. **Import any rate sheet** (Import hotel sheet / Import sightseeing sheet on the Hotels and Sightseeing pages, or the home page). CSV or Excel, in the layouts suppliers really send:
-   - **price grids**: a block per hotel, seasons across, Sun–Wed / Thu–Sat and SGL / DBL sub-columns, a room-code column, extra-guest columns, one tab per rate plan (base, "5 Nts+", "6% OFF"), several hotels per sheet, merged headers;
-   - **one row per rate** (hotel, room, price columns found by their usual spellings);
-   - **rotated grids** (rooms across, seasons down).
-   
-   The footnotes become terms: discount tiers ("1–4 nights 20%"), mark-up ("rates must be marked up 25%"), minimum-stay fees, the booking window.
-2. **Match it to what you already sell.** Each hotel is matched to the catalogue (Twin Finder's trained model when the sheet has a location; names, with short codes written out, when it doesn't), to a hotel an earlier sheet added (next year's sheet attaches to this year's hotel), or added as new. Each room maps by its code, its name, or tier + bed + view with the hotel's own name removed.
-3. **A person decides only what's uncertain** (**Check matches** on the Hotels page for hotels, rooms and supplier listings; on the Sightseeing page for tours). Every decision is logged and can be undone. An import is a draft until you add it; removing it takes its hotels and rates back out.
-4. **One catalogue** (Hotels): the suppliers' feeds consolidated (1,267 listings → 312 hotels, look-alikes kept apart) plus everything imported. Hotels a sheet matched carry a **Sheet rates** badge, hotels only a sheet knows about are listed under the ranked ones, and a name search finds any hotel in the catalogue. A hotel's page shows supplier offers ranked on **True Price**, and a **Sheet rates** tab with every imported rate mapped onto its rooms.
-5. **A daily source with history** (`data/imports/rates.db`, SQLite): every upload also lands in two tables, `hotel_rates` and `sightseeing_rates`, one row per rate in the supplier's own words, stamped with the day. Nothing is overwritten; `GET /api/rates/hotels?city=paris&as_of=2027-01-10` (or `/tours`) gives what every supplier offered that day. Blank CSV templates in the common format are on the import pages. Schema: `backend/canon/catalogue/ratesdb.py`.
+![Track 2](https://img.shields.io/badge/TBO%20hackathon-Track%202%3A%20Multi--supplier%20Inventory-13213C)
+![Cities](https://img.shields.io/badge/cities-Dubai%20%7C%20Paris-E8833A)
+![False merges](https://img.shields.io/badge/false%20hotel%20merges-0-2E8B57)
+![Offline](https://img.shields.io/badge/LLM-optional%20%C2%B7%20runs%20offline-3D6FB6)
 
-**Then, because the catalogue knows exactly what is the same:**
+</div>
 
-- **Canon Intelligence** (Intelligence): a chat for TBO's procurement and contracting staff that answers from Canon's own data, never from guesses. Ask which suppliers are consistently overpriced, where TBO can negotiate, how two suppliers compare on identical rooms, which suppliers are most reliable, what agents book most, which hotels got more expensive, or what a supplier's latest sheet (or one you attach) looks like against the market. Answers come with tables, charts, sources, downloadable reports and rate-request emails that never reveal another supplier's price. It runs offline on rules; with an LLM key it uses Claude with the same read-only tools (plus read-only SQL over the catalogue).
-- **Supplier negotiation** (`/negotiate`): rates priced above the market for the identical product, the money at stake from the booking log, and a ready rate-request per supplier.
+> The live demo runs on Render's free tier. If it's been asleep, the first page can take about a minute to load.
 
-Built for the TBO Tek hackathon, Track 2 (Multi-supplier Inventory), Dubai. The six catalogue suppliers are fictional and their data is **synthetic**; hotels and attractions are real (OpenStreetMap, Wikimedia, Wikipedia). Sheets you import are stored only on your machine, in `data/imports/` (not in git).
+---
+
+## One hotel. Six suppliers. Six names.
+
+TBO buys the same hotels and tours from many suppliers, and every supplier describes them its own way:
+
+| Supplier | How they write it |
+|---|---|
+| Kestrel | `MARRIOTT MARQUIS DUBAI CEREK` |
+| Mynah | `Marriott Cerek Dubai` |
+| Heron | `Marriott Dubai with pool` |
+| Bulbul | `MRQS DXB CRK HTL` |
+| Hornbill | `marriot marquis creek (room only)` |
+| Sunbird | `Marriott Marquis, Deira Creekside` |
+| **Canon** | **Marriott Marquis Dubai Creek: one hotel, six offers** |
+
+Rooms are worse (`HP SUP KG CV` vs `Superior Room, 1 King Bed`), and every rate sheet arrives in its own layout: season grids, weekday and occupancy columns, one tab per rate plan, terms hidden in footnotes. Until someone knows two listings are *the same room*, nobody can say who's cheaper, who's reliable, or where TBO is overpaying.
+
+**Canon reads the sheets, matches everything to one catalogue, and asks a person only when it isn't sure.** Then it helps TBO's buying teams use that catalogue to buy better.
+
+> Canon is an internal tool for TBO's procurement, contracting and supplier-partnership teams. The six suppliers are fictional and their data is **synthetic**; the hotels and attractions are real (OpenStreetMap, Wikimedia, Wikipedia).
+
+---
+
+## Try it in two minutes
+
+Open the [live demo](https://canon-oirz.onrender.com), or run it locally (below), then:
+
+1. **Hotels** → see 86 supplier listings collapse into 20 hotels, each ranked on **True Price** (the rate weighted by how often that supplier actually honours it).
+2. **Hotels → Import hotel sheet** → drop a sample from [`example_sheets/`](example_sheets/). Watch Canon read the layout, match the hotels and map the rooms.
+3. **Hotels → Check matches** → the handful of hotels and rooms Canon wasn't sure about. Confirm, reject or pick, with the reason shown. Every decision can be undone.
+4. **Sightseeing** → tours from every supplier grouped by **Variant DNA** (same attraction, same option, same pickup), with their own **Check matches**.
+5. **Intelligence** → ask the catalogue anything:
+   - *"Which suppliers are consistently overpriced?"*
+   - *"Which suppliers are most reliable?"*
+   - *"What should TBO buy? What's in demand?"*
+   - *"Compare Mynah and Kestrel"*, then *"Draft an email requesting better rates from them"*
+
+---
+
+## What's inside
+
+### 📥 Import any rate sheet
+CSV or Excel, in the layouts suppliers really send:
+- **price grids**: a block per hotel, seasons across, Sun–Wed / Thu–Sat and SGL / DBL sub-columns, room codes, extra-guest columns, one tab per rate plan (`base`, `5 Nts+`, `6% OFF`), merged headers;
+- **one row per rate**, with columns found by their usual spellings;
+- **rotated grids** (rooms across, seasons down).
+
+Footnotes become terms: discount tiers ("1–4 nights 20%"), mark-ups ("rates must be marked up 25%"), minimum-stay fees and booking windows. Every upload is also kept **by day** in SQLite (`hotel_rates`, `sightseeing_rates`), so Canon can tell you what every supplier offered on any date: `GET /api/rates/hotels?city=paris&as_of=2027-01-10`.
+
+### 🔗 Match it to what TBO already sells
+- **Hotels:** Twin Finder, a LightGBM model over names, distance, phones, photos and MiniLM embeddings, with constrained clustering so look-alikes stay apart. Next year's sheet attaches to this year's hotel.
+- **Rooms:** by supplier code, by name, or by tier + bed + view with the hotel's own name stripped out.
+- **Tours:** grouped by Variant DNA, so a "sunset" slot is never pooled with a "morning" one.
+
+### 🙋 People decide only what's uncertain
+Anything below the auto-merge bar goes to **Check matches**: on the Hotels page for hotels, rooms and supplier listings, and on the Sightseeing page for tours. Out of 3,367 scored hotel pairs, people see **76 review items**. Every decision is logged and undoable, and an import stays a draft until you add it.
+
+### ⚖️ One catalogue, priced fairly
+Offers are ranked on **True Price**, not sticker price. The **Promise model** learns from the booking log how often each supplier honours its quoted price, by product and lead time. If a booking fails, Canon fails over **only to the same room** from another supplier.
+
+### 💬 Canon Intelligence
+A chat for TBO's buying teams that answers **only from Canon's own data**:
+- who's priced above market on *identical* rooms, and how much money is at stake;
+- which suppliers are most and least reliable;
+- what agents book most, and the reliable supplier to buy it from;
+- which hotels got more expensive;
+- what a supplier's latest sheet, or one you attach, looks like against the market.
+
+Answers come with tables, charts, sources, downloadable reports and **rate-request emails that never reveal another supplier's price**. It uses **Groq (GPT-OSS 20B)** with read-only tools when a key is set, and falls back to an **offline rule engine** when it isn't.
+
+### 🤝 Supplier negotiation
+At `/negotiate`: every rate above market for the identical product, the money at stake from the booking log, and a ready rate request per supplier.
+
+---
+
+## The numbers
+
+All generated by the build and written to [METRICS.md](METRICS.md); nothing is typed in by hand.
+
+| | |
+|---|---|
+| **0** false hotel merges | across 3,264 true pairs (precision 1.000, recall 0.960) |
+| **0 of 217** | real same-brand hotels under 3 km apart merged by mistake |
+| **1.000 / 0.951** | room precision / recall over 6,768 supplier room names |
+| **122 of 122** | sightseeing variants recovered from 296 listings |
+| **28 / 28 · 67 / 67** | hotels and rooms matched right on the Weaver test sheet |
+| **76** | review items for a person, out of 3,367 scored pairs |
+| **0.455** vs 0.499 | Promise model log loss vs one market-wide rate, on 30 days it never saw |
+
+> We wrote the data generator, the matcher and the test sheets, so treat these as an upper bound. METRICS.md lists every caveat.
+
+---
 
 ## How it works
 
 ```mermaid
 flowchart LR
   subgraph In["What suppliers send"]
-    S[Rate sheets: grids, flat, rotated; CSV / XLSX] 
+    S[Rate sheets: grids, flat, rotated; CSV / XLSX]
     F[6 supplier feeds: hotels, rooms, offers, tours]
   end
   subgraph Canon["Canon"]
     L[Layout reader<br/>seasons, weekdays, occupancy, tabs, terms]
-    M[Matching<br/>Twin Finder model, short codes, names, earlier imports]
+    M[Matching<br/>Twin Finder, codes, names, earlier imports]
     R[Room mapping<br/>code, name, tier + bed + view]
-    P[People decide<br/>uncertain hotels and rooms, undo]
-    C[(One catalogue<br/>past inventory + imports + decisions)]
+    P[Check matches<br/>people decide the uncertain, undo]
+    C[(One catalogue<br/>inventory + imports + decisions)]
   end
   subgraph Out["What it enables"]
-    T[Offers on True Price, failover to SAME twins only]
+    T[Offers on True Price<br/>failover to the same room only]
     V[Tours grouped by Variant DNA]
-    B[Intelligence: overpricing, reliability,<br/>demand, reports, rate requests]
+    B[Canon Intelligence<br/>overpricing, reliability, demand,<br/>reports, rate requests]
   end
   S --> L --> M --> R --> C
   F --> M
@@ -48,20 +135,35 @@ flowchart LR
   C --> T & V & B
 ```
 
+### Tech stack
+
+| Layer | Built with |
+|---|---|
+| Frontend | React · TypeScript · Tailwind CSS · Vite |
+| Backend | Python · FastAPI · Pydantic |
+| Ingestion | OpenPyXL · Polars · PyArrow |
+| Matching | RapidFuzz · MiniLM sentence embeddings · LightGBM · scikit-learn |
+| Pricing and reliability | True Price · Promise model (empirical Bayes) · booking failover |
+| Canon Intelligence | Groq GPT-OSS 20B with tool use · offline rule engine · read-only DuckDB SQL |
+| Data | SQLite (rate history) · Parquet (processed inventory) · DuckDB (analytics) |
+| Deployment | Docker → Render |
+
+Matching uses **no LLM tokens**. The LLM is optional, and the whole demo runs offline.
+
+### Where things are
+
 | Page | What's there |
 |---|---|
-| **Hotels** | the catalogue (86 listings → 20 hotels in the default search, True Price, sheet-added hotels, find any hotel) · Import hotel sheet · Check matches |
+| **Hotels** | the catalogue, True Price, sheet-added hotels, find any hotel · Import hotel sheet · Check matches |
 | **Sightseeing** | tours grouped by Variant DNA · Import sightseeing sheet · Check matches |
-| **Intelligence** | Canon Intelligence chat, with history, attachments, tables, charts, reports and email drafts |
-| By URL | `/negotiate` Supplier negotiation · `/suppliers` Supplier reliability (Promise model) · `/results` business case and matching quality |
+| **Intelligence** | Canon Intelligence chat with history, attachments, tables, charts, reports and email drafts |
+| By URL | `/negotiate` supplier negotiation · `/suppliers` supplier reliability · `/results` business case and matching quality |
 
-Samples to try (synthetic, built by the pipeline): **Plover**, a two-tab price grid with five Dubai hotels (one by short code, one not in the catalogue), and **Weaver**, a 136-row flat sheet whose answer key scores the import (28/28 automatic hotel matches and 67/67 room mappings right).
+---
 
-Docs: [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md) · [METRICS.md](METRICS.md) · [DATA.md](DATA.md).
+## Run it locally
 
-## Run it
-
-Requirements: Python 3.11+ and Node.js 18+. First run needs network; after that it runs fully offline.
+Requirements: Python 3.11+ and Node.js 18+. The first run needs the internet; after that it runs fully offline.
 
 macOS / Linux:
 ```bash
@@ -73,25 +175,30 @@ Windows (PowerShell):
 py start.py
 ```
 
+Then open http://localhost:5173.
+
 | Command (Windows: `py` instead of `python3`) | What it does |
 |---|---|
 | `python3 start.py` | dev: API on :8000, UI on :5173 with hot reload |
 | `python3 start.py --demo` | stage mode: builds the UI once and serves everything from http://localhost:8000 |
-| `python3 start.py --rebuild` | re-run the data/model pipeline |
-| `python3 start.py --test` | run backend tests |
+| `python3 start.py --rebuild` | re-run the data and model pipeline |
+| `python3 start.py --test` | run the backend tests |
 | `python3 start.py --skip-install` | offline start, no pip/npm |
 
-**macOS + LightGBM:** if `lightgbm` fails to import, run `brew install libomp`. `start.py` also tries an automatic venv-only fallback that uses the libomp bundled with scikit-learn.
+On start it asks whether to rebuild from scratch and whether to set your imported sheets aside. Answer **N** to both for a start in seconds.
 
-**LLM (optional):** set `LLM_API_KEY` (and optionally `LLM_MODEL`, default `anthropic/claude-haiku-5-5`). Without a key, everything still runs: gray-zone pairs go to the human review queue, extraction is rules-only, diff sentences use templates, and Canon Intelligence answers with its offline rules (the chat box shows "Offline rules"). The badge at the top right of every page shows which mode is active.
+**macOS + LightGBM:** if `lightgbm` fails to import, run `brew install libomp`. `start.py` also tries a venv-only fallback that uses the libomp bundled with scikit-learn.
 
-## Data provenance and licences
+**LLM (optional):** put `GROQ_API_KEY=...` in a `.env` file at the repo root, or set it in the environment (`GROQ_MODEL` defaults to `openai/gpt-oss-20b`). Without a key everything still works: uncertain pairs go to people, extraction is rules-only, and Canon Intelligence answers with its offline rules (the chat box shows "Offline rules"). The badge at the top right of every page shows which mode is on.
 
-- Hotel base truth, river, roads and district outlines: © OpenStreetMap contributors, licensed under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/). Snapshot in `data/raw/osm/` (see `SNAPSHOT.txt` for timestamps and queries). Pulled once with `backend/scripts/pull_osm.py`.
-- Supplier feeds, room names, offers, activities, the **Plover and Weaver sample sheets**, **bundle parts (tickets, transfers, lunch vouchers, airport cars), booking logs and agent searches**: synthetic, generated with a fixed seed by `python -m canon.pipeline` (~25 s; `start.py` runs it when needed). Part prices come from disclosed tariffs (DATA.md), set before any Remix result was computed.
-- Images: Wikimedia Commons photos (credited, licences in `data/raw/wiki`), stock photos labelled "not this exact place", and procedural fallbacks labelled "illustrative".
-- **[DATA.md](DATA.md)** lists exactly what is real, what is synthetic, and the few fixed inputs (the brief's golden-case offers).
-- The first build downloads the MiniLM sentence-embedding model (87 MB) into `data/models/` once; after that everything runs offline. Without network the matcher drops that one feature and records it in `data/build/matcher.json`.
-- **Matcher quality:** [METRICS.md](METRICS.md) is regenerated on every build from the frozen blind set in `data/blind/`. Teammates label that set (without seeing the model's answer) at http://localhost:8000/label.
+---
 
-**Honest limitations:** see the caveats in METRICS.md and the Remix decisions in PROGRESS.md.
+## Data, honestly
+
+- **Real:** hotels, rivers, roads and districts from © OpenStreetMap contributors ([ODbL 1.0](https://opendatacommons.org/licenses/odbl/)), snapshot in `data/raw/osm/`. Photos from Wikimedia Commons, credited, with licences in `data/raw/wiki`. Stock photos are labelled "not this exact place", and generated fallbacks "illustrative".
+- **Synthetic:** the six suppliers, their feeds, room names, offers, tours, the sample sheets, booking logs and agent searches, all generated with a fixed seed by `python -m canon.pipeline`.
+- **[DATA.md](DATA.md)** lists exactly what is real and what is synthetic. **[METRICS.md](METRICS.md)** is rebuilt on every build from the frozen held-out set in `data/blind/`, with its caveats.
+- Sheets you import stay on your machine, in `data/imports/`, which is not in git.
+- The first build downloads the MiniLM embedding model (87 MB) once. Without the internet the matcher drops that one feature and records it in `data/build/matcher.json`.
+
+More detail: [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
