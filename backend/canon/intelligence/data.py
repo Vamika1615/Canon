@@ -33,7 +33,7 @@ _db: dict = {"con": None, "stamp": None}
 SCHEMA = {
     "hotel_offers": "offer_id, city ('dubai'|'paris'), hotel_id, hotel, star, room_id, room, board ('BB' breakfast | 'RO' room only), "
                     "supplier, nightly_inr, free_cancel_days (NULL = non-refundable; N = free cancellation until N days before), "
-                    "pay_due_days (NULL = pay at booking), availability",
+                    "pay_due_days (NULL = pay at booking), availability, max_occupancy",
     "tour_offers": "listing_id, city, attraction_id, attraction, variant_id (identical product group), product, supplier, price_pp_inr, "
                    "cancellation, pickup, meals, duration, rating, reviews",
     "bookings": "attempt_id, ts (DATE), city, product_type ('hotel'|'activity'|'ticket'|'transfer'), supplier, product_key "
@@ -57,10 +57,12 @@ def _hotel_offers() -> pl.DataFrame:
     for hid, offs in s.offers_of.items():
         g = service.golden(hid)
         cid = service.city_of(hid)
-        rooms = {r["room_id"]: r["name"] for r in s.rooms_of.get(hid, [])}
+        rooms = {r["room_id"]: r for r in s.rooms_of.get(hid, [])}
         for o in offs:
+            room = rooms.get(o["room_id"], {})
             rows.append({"offer_id": o["offer_id"], "city": cid, "hotel_id": hid, "hotel": g["name"], "star": g["star"],
-                         "room_id": o["room_id"], "room": rooms.get(o["room_id"]), "board": o["board"], "supplier": service.SUPPLIERS[o["supplier_id"]],
+                         "room_id": o["room_id"], "room": room.get("name"), "max_occupancy": room.get("max_occupancy"),
+                         "board": o["board"], "supplier": service.SUPPLIERS[o["supplier_id"]],
                          "nightly_inr": o["nightly"], "free_cancel_days": o["refundable_days"], "pay_due_days": o["pay_due_days"],
                          "availability": o["availability"]})
     return pl.DataFrame(rows, infer_schema_length=None)

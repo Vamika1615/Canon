@@ -20,6 +20,8 @@ type ChatSummary = { id: string; title: string; updated: string; n: number };
 type Chat = { id: string; title: string; messages: Msg[]; attachment: { filename: string } | null };
 
 const EXAMPLES = [
+  "Suggest hotel + sightseeing packages for 2 guests, 3 nights",
+  "Suggest sightseeing bundles",
   "Which suppliers are consistently overpriced?",
   "Where can TBO negotiate better rates?",
   "Compare Mynah and Kestrel",

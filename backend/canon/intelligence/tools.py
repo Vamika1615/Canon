@@ -656,8 +656,141 @@ def in_demand(city_id: str | None = None, limit: int = 8) -> Result:
                   blocks, [SRC_LOG, SRC_OFFERS, SRC_PROMISE], {"city": city_id})
 
 
+# Editorial first-visit shortlists, not rankings inferred from synthetic reviews.
+HIGHLIGHTS = {
+    "dubai": (("al-fahidi", "desert-safari"), ("dubai-frame", "burj-khalifa")),
+    "paris": (("louvre", "seine-cruise"), ("arc-triomphe", "eiffel-tower")),
+}
+
+
+def suggest_packages(city_id=None, nights=2, guests=2, max_inr=None, keyword="", stars=None, breakfast=False,
+                     highlights=False) -> Result:
+    """Pair distinct hotels and attractions in ascending cost order for a varied shortlist."""
+    if not 1 <= nights <= 365 or not 1 <= guests <= 100:
+        return Result({"error": "invalid stay"}, "Please specify 1–365 nights and 1–100 guests.")
+    picks = []
+    for cid in _cities(city_id):
+        hotels = data.query("""
+            SELECT hotel, room, board, star, supplier AS hotel_supplier, offer_id, nightly_inr
+            FROM hotel_offers WHERE city = ? AND max_occupancy >= ? AND nightly_inr > 0
+              AND availability IN ('available','limited') AND (? IS NULL OR star = ?) AND (NOT ? OR board = 'BB')
+            QUALIFY row_number() OVER (PARTITION BY hotel_id ORDER BY nightly_inr, offer_id) = 1
+            ORDER BY nightly_inr, offer_id LIMIT 3""", cid, guests, stars, stars, breakfast)
+        tours = data.query("""
+            SELECT attraction_id, attraction, product, supplier AS tour_supplier, listing_id, price_pp_inr, pickup
+            FROM tour_offers WHERE city = ? AND price_pp_inr > 0
+              AND contains(lower(attraction || ' ' || product), lower(?))
+            QUALIFY row_number() OVER (PARTITION BY attraction_id ORDER BY price_pp_inr, listing_id) = 1
+            ORDER BY price_pp_inr, listing_id LIMIT ?""", cid, "" if highlights else keyword, 1000 if highlights else 3)
+        if not hotels or not tours:
+            continue
+        if highlights:
+            base, viewpoints = HIGHLIGHTS[cid]
+            by_id = {t["attraction_id"]: t for t in tours}
+            for viewpoint in viewpoints:
+                ids = (*base, viewpoint)
+                if not all(key in by_id for key in ids):
+                    continue
+                stops = [by_id[key] for key in ids]
+                if keyword and not any(keyword.casefold() in t["attraction"].casefold() for t in stops):
+                    continue
+                stay = round(hotels[0]["nightly_inr"] * nights, 2)
+                activity = round(sum(t["price_pp_inr"] for t in stops) * guests, 2)
+                total = round(stay + activity, 2)
+                if max_inr is None or total <= max_inr:
+                    picks.append(dict(city=CITIES[cid], **hotels[0], stops=stops,
+                                      attraction=" + ".join(t["attraction"] for t in stops),
+                                      stay=stay, activity=activity, total=total))
+            continue
+        for i in range(max(len(hotels), len(tours))):
+            h, t = hotels[i % len(hotels)], tours[i % len(tours)]
+            stay = round(h["nightly_inr"] * nights, 2)
+            activity = round(t["price_pp_inr"] * guests, 2)
+            total = round(stay + activity, 2)
+            if max_inr is None or total <= max_inr:
+                picks.append(dict(city=CITIES[cid], **h, **t, stay=stay, activity=activity, total=total))
+    picks.sort(key=lambda p: p["total"])
+    inclusion = "three curated stops per person" if highlights else "one sightseeing activity per person"
+    note = (f"One room for {guests} guest(s), {nights} night(s), plus {inclusion}. "
+            "Catalogue estimates in INR. Dates, pickup coverage and availability are unconfirmed.")
+    facts = dict(packages=picks, terms=note, guests=guests, nights=nights)
+    sources = [{"label": "Canon catalogue", "detail": "Synthetic nightly room rates and per-person sightseeing prices."}]
+    ctx = {"city": city_id}
+    if not picks:
+        return Result(facts, f"No matching room and sightseeing packages in {_cname(city_id)}. {note}",
+                      sources=sources, context=ctx)
+    top = picks[0]
+    text = (f"**{top['hotel']} + {top['attraction']}** in {top['city']} costs an estimated **{inr(top['total'])}** "
+            f"({inr(top['stay'])} stay + {inr(top['activity'])} sightseeing). {note}")
+    def experience(p):
+        if highlights:
+            return " · ".join(f"{t['attraction']} ({t['tour_supplier']}, {inr(t['price_pp_inr'])} each)" for t in p["stops"])
+        return f"{p['attraction']} — {p['product']} ({p['tour_supplier']}) · {p['pickup']}"
+
+    if highlights:
+        text = "Lowest total on the first-visit shortlist: " + text
+        if len(picks) == 2 and picks[1]["city"] == top["city"]:
+            text += f" Choosing {picks[1]['stops'][-1]['attraction']} instead of {top['stops'][-1]['attraction']} adds {inr(picks[1]['total'] - top['total'])}."
+    rows = [[p["city"], f"{p['hotel']} ({p['hotel_supplier']})",
+             p["room"] + (" · breakfast" if p["board"] == "BB" else " · room only"), p["stay"],
+             experience(p), p["activity"], p["total"]]
+            for p in picks]
+    block = table("Room + sightseeing packages", ["City", "Hotel", "Room", "Stay", "Experience", "Sightseeing", "Total"],
+                  rows, {"Stay": "inr", "Sightseeing": "inr", "Total": "inr"})
+    return Result(facts, text, [block], sources, ctx)
+
+
+def suggest_bundles(city_id=None, max_inr=None, objective="cheapest", keyword="") -> Result:
+    from canon import store
+    from canon.remix import service as remix
+
+    settings = remix.settings()
+    attractions = store.get().attractions
+    picks = []
+    for r in remix.all_results(settings):
+        if r["status"] != "ready":
+            continue
+        cid = attractions[r["attraction_id"]]["city"]
+        if cid not in _cities(city_id):
+            continue
+        for o in r["options"]:
+            if max_inr is not None and o["sell"] > max_inr:
+                continue
+            name = f"{r['attraction']} — {r['name']}"
+            parts = " + ".join(f"{p['title']} ({p['supplier_id']})" for p in o["parts"])
+            if keyword.casefold() not in f"{name} {parts}".casefold():
+                continue
+            picks.append(dict(city=CITIES[cid], bundle=name, parts=parts, sell=o["sell"],
+                              saving=o["agent_saving_inr"], reliability=o["promise"], margin=o["margin_inr"]))
+    rank = {"cheapest": "sell", "reliable": "reliability", "margin": "margin"}[objective]
+    picks.sort(key=lambda p: p[rank], reverse=rank != "sell")
+    note = (f"Quoted for {settings.pax} travellers, {settings.lead_days} days ahead. "
+            f"Transfer zone where applicable: {settings.zone.title()}. Availability is unconfirmed.")
+    facts = dict(options=picks, terms=note, currency="INR", ranked_by=rank)
+    sources = [{"label": "Canon Remix", "detail": "Synthetic catalogue. Only options passing Remix checks."}]
+    scope = _cname(city_id)
+    if not picks:
+        return Result(facts, f"No qualifying sightseeing bundles in {scope} match those filters. {note}",
+                      sources=sources, context={"city": city_id})
+    first = picks[0]
+    text = f"Top pick in {scope}: **{first['bundle']}** for {inr(first['sell'])}. {note}"
+    rows = [list(p.values()) for p in picks]
+    block = table("Sightseeing bundles", ["City", "Bundle", "Parts and suppliers", "Price", "Agent saving", "Reliability", "Margin"],
+                  rows, {"Price": "inr", "Agent saving": "inr", "Reliability": "pct", "Margin": "inr"})
+    return Result(facts, text, [block], sources, {"city": city_id})
+
+
 # ------------------------------------------------------------------ the catalogue the model sees
 SPECS = [
+    ("suggest_packages", suggest_packages, "Default for bundles and packages. Combine a hotel stay and sightseeing. "
+     "Defaults to two nights and two guests. Keyword is a literal attraction or activity name.",
+     {"city": {"type": "string", "enum": list(CITIES)}, "nights": {"type": "integer"}, "guests": {"type": "integer"},
+      "max_inr": {"type": "integer"}, "keyword": {"type": "string"}, "stars": {"type": "integer"},
+      "highlights": {"type": "boolean", "description": "Three curated must-visit attractions instead of one activity"},
+      "breakfast": {"type": "boolean"}}, []),
+    ("suggest_bundles", suggest_bundles, "Recommend quoted sightseeing bundles from Remix. Optional keyword is a literal attraction or component substring.",
+     {"city": {"type": "string", "enum": list(CITIES)}, "max_inr": {"type": "integer", "description": "Inclusive total budget"},
+      "objective": {"type": "string", "enum": ["cheapest", "reliable", "margin"]}, "keyword": {"type": "string"}}, []),
     ("overpriced_suppliers", overpriced_suppliers, "Rank suppliers by how consistently they are priced above the market median for identical "
      "products (share of comparable products 5%+ above), with median premium and 90-day spend at stake.",
      {"city": {"type": "string", "enum": list(CITIES), "description": "Omit for both cities"}}, []),

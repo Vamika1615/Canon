@@ -165,10 +165,41 @@ def route(text: str, ctx: dict, has_attachment: bool) -> list[tuple[str, dict]]:
         if not sup:
             return [("clarify", {"text": "Which supplier should the email go to? For example: draft an email requesting better rates from Hornbill."})]
         return [("draft_email", {"supplier": sup, **c})]
-    if re.search(r"(reliab|honou?r|trustworth|dependab|sold[ -]?out|fail|cancel(l)?ed booking)", t):
+    if not re.search(r"\b(?:bundles?|remix(?:es)?)\b", t) and re.search(r"(reliab|honou?r|trustworth|dependab|sold[ -]?out|fail|cancel(l)?ed booking)", t):
         return [("supplier_reliability", {**c, "report": bool(re.search(r"\b(report|download|document)\b", t))})]
-    if re.search(r"(bundle|package|what (to|should we|should i|can we) buy|in demand|popular|best[- ]?sell|most booked|top (hotels|tours|products))", t):
+    if re.search(r"((?:bundles?|packages?) (?:to buy|should (?:we|i) buy)|what (to|should we|should i|can we) buy|in demand|popular|best[- ]?sell|most booked|top (hotels|tours|products))", t):
         return [("in_demand", c)]
+    stay = re.search(r"\b(hotels?|rooms?|stay|accommodation|nights?)\b", t)
+    highlights = re.search(r"\b(must[ -]?(visit|see|do)|iconic|top attractions|highlights|first[ -]time)\b", t)
+    if highlights or re.search(r"\b(bundles?|packages?|remixes|remix|combos?)\b", t) or (
+            stay and re.search(r"\b(sightseeing|sight seeing|tours?|activities|attractions?)\b", t)):
+        args = dict(c)
+        budget = re.search(r"\b(under|below|within|up to|budget(?: of)?|max)\s*(?:₹|inr|rs\.?)?\s*(\d[\d,]*\d|\d)(k?)\b", t)
+        if budget:
+            amount = int(budget[2].replace(",", "")) * (1000 if budget[3] else 1)
+            args["max_inr"] = amount - 0.01 if budget[1] in ("under", "below") else amount
+        from canon import store
+        for attraction in store.get().attractions.values():
+            if attraction["name"].casefold() in t:
+                args["keyword"] = attraction["name"]
+                break
+        if highlights:
+            args["highlights"] = True
+        if highlights or stay or not re.search(r"\b(remix(?:es)?|sightseeing|tours?|activities|activity)\b", t):
+            for key, pattern in (("nights", r"(\d+)[ -]*(?:nights?|n)\b"),
+                                 ("guests", r"(\d+)\s*(?:people|persons?|guests?|adults?|pax|travell?ers?)\b"),
+                                 ("stars", r"([1-5])[ -]*stars?\b")):
+                match = re.search(pattern, t)
+                if match:
+                    args[key] = int(match[1])
+            if "breakfast" in t and "without breakfast" not in t:
+                args["breakfast"] = True
+            return [("suggest_packages", args)]
+        if "margin" in t:
+            args["objective"] = "margin"
+        elif "reliab" in t:
+            args["objective"] = "reliable"
+        return [("suggest_bundles", args)]
     if re.search(r"\b(report|brief)\b", t):
         one = sup if (names or re.search(r"\b(this|that) supplier\b|\bfor (them|it)\b", t)) else None
         return [("supplier_report", {**({"supplier": one} if one else {}), **c})]
@@ -197,7 +228,7 @@ def route(text: str, ctx: dict, has_attachment: bool) -> list[tuple[str, dict]]:
 
 HELP = ("I answer from Canon's own data: supplier offers, the booking log, reliability, the canonical hotel, room and tour mappings, "
         "and every imported rate sheet. Try one of these:\n\n"
-        "- Which suppliers are consistently overpriced?\n- Where can TBO negotiate better rates?\n- Compare Mynah and Kestrel\n"
+        "- Suggest bundles in Dubai\n- Which suppliers are consistently overpriced?\n- Where can TBO negotiate better rates?\n- Compare Mynah and Kestrel\n"
         "- Which hotels have become more expensive since last month?\n- Analyze Stork's latest rate sheet (or attach a sheet)\n"
         "- Generate a supplier performance and negotiation report\n- Draft an email requesting better rates from Hornbill\n\n"
         "You can also ask in SQL: start with SELECT.")
@@ -234,7 +265,9 @@ def _offline(chat: dict, text: str):
     return {"text": full, "blocks": blocks, "sources": sources, "tool": tool}
 
 
-LABELS = {"overpriced_suppliers": "Comparing every supplier with the market", "negotiation_targets": "Finding rates above market",
+LABELS = {"suggest_packages": "Combining hotel rooms and sightseeing in the same city",
+          "suggest_bundles": "Checking sightseeing bundles with Remix",
+          "overpriced_suppliers": "Comparing every supplier with the market", "negotiation_targets": "Finding rates above market",
           "compare_suppliers": "Comparing identical products", "supplier_profile": "Reading the supplier's data",
           "price_changes": "Checking price history", "latest_sheet": "Reading the latest rate sheet",
           "analyze_attachment": "Reading the attached sheet", "supplier_report": "Writing the report", "draft_email": "Drafting the email",
@@ -250,6 +283,9 @@ SYSTEM = """You are Canon Intelligence, the assistant for TBO's internal invento
 contracting, supplier partnerships). Canon is TBO's multi-supplier catalogue for Dubai and Paris hotels and sightseeing.
 
 How to answer:
+- Use suggest_packages for general bundles, holiday packages and hotel plus sightseeing requests. Use suggest_bundles
+  only for sightseeing-only bundles or Remix. State the quote assumptions and unconfirmed availability.
+- For must-visit, iconic or first-time highlights set highlights=true. Explain the cheapest curated combination first.
 - Every price, percentage, count or saving you state must come from a tool result in this conversation. Never estimate, round
   up or invent a number, and never fill a gap with typical industry figures. If the data doesn't cover something, say so plainly.
 - Compare suppliers only on equivalent inventory: the tools already apply Canon's mapping (same canonical room and board, or the
@@ -260,8 +296,9 @@ How to answer:
 - Rate requests and emails to suppliers must never reveal another supplier's price; internal briefs may.
 - All supplier data is synthetic (fictional suppliers); money is INR unless a sheet's currency says otherwise.
 - Use run_sql only when no other tool answers the question; write DuckDB SQL against the tables below.
-- For greetings, thanks or goodbyes, reply in one friendly sentence without calling a tool. For "bundles" or "what to buy", use
-  in_demand: Canon doesn't assemble packages, so answer with what agents book most and the reliable supplier to buy it from.
+- For greetings, thanks or goodbyes, reply in one friendly sentence without calling a tool.
+- For procurement questions like "what bundles to buy?", use in_demand to show what agents book most
+  and which reliable suppliers sell it.
 
 Tables (read-only):
 {schema}

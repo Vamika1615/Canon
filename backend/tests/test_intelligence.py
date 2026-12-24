@@ -85,6 +85,47 @@ def test_email_to_a_supplier_never_names_another_supplier():
 
 
 # ------------------------------------------------------------------ the chat API (offline mode)
+def test_must_visit_packages():
+    question = "suggest a good bundle that includes must visit places when in dubai at cheapest prices"
+    plan = agent.route(question, {}, False)
+    assert plan != agent.route("suggest bundles in dubai", {}, False)
+    name, args = plan[0]
+    picks = T.call(name, args).facts["packages"]
+    assert len(picks) == 2 and picks[0]["total"] < picks[1]["total"]
+    for p in picks:
+        assert len({t["attraction_id"] for t in p["stops"]}) == 3
+        assert p["total"] == p["stay"] + 2 * sum(t["price_pp_inr"] for t in p["stops"])
+    assert not T.call(name, dict(args, max_inr=picks[0]["total"] - 1)).blocks
+
+
+def test_room_and_sightseeing_packages(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "INTELLIGENCE", tmp_path)
+    c = TestClient(app)
+    chat = c.post("/api/intelligence/chats?city=paris").json()
+    m = _done(_ask(c, chat["id"], "Suggest bundles in Dubai for 3 nights and 2 guests with breakfast"))
+    rows = m["blocks"][0]["rows"]
+    assert rows and all(r[0] == "Dubai" and "breakfast" in r[2] and r[4] and r[6] == r[3] + r[5] for r in rows)
+    assert not _done(_ask(c, chat["id"], "Suggest packages under ₹1"))["blocks"]
+    p = T.call("suggest_packages", {"city": "paris", "nights": 3, "guests": 2}).facts["packages"][0]
+    assert p["city"] == "Paris" and p["total"] == 3 * p["nightly_inr"] + 2 * p["price_pp_inr"]
+    assert not T.suggest_packages("dubai", guests=99).blocks
+
+
+def test_bundle_chat_filters_and_budget(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "INTELLIGENCE", tmp_path)
+    c = TestClient(app)
+    chat = c.post("/api/intelligence/chats?city=paris").json()
+    m = _done(_ask(c, chat["id"], "Suggest sightseeing bundles in Dubai"))
+    rows = m["blocks"][0]["rows"]
+    assert rows and all(row[0] == "Dubai" for row in rows)
+    assert [row[3] for row in rows] == sorted(row[3] for row in rows)
+    assert "unconfirmed" in m["text"]
+    empty = _done(_ask(c, chat["id"], "Suggest sightseeing bundles under ₹1"))
+    assert "No qualifying sightseeing bundles in Dubai" in empty["text"]
+    assert not empty["blocks"]
+    assert T.validate("suggest_bundles", {"city": "paris", "objective": "reliable"}) is None
+
+
 def test_chat_streams_saves_and_keeps_context_for_follow_ups():
     c = TestClient(app)
     chat = c.post("/api/intelligence/chats?city=dubai").json()
