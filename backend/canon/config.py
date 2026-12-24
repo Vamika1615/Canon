@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
+LOW_MEMORY = os.getenv("CANON_LOW_MEMORY") == "1"
 RAW_OSM = DATA / "raw" / "osm"
 BASE = DATA / "base"
 BUILD = DATA / "build"

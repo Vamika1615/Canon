@@ -164,17 +164,35 @@ def _stamp():
     return (p.stat().st_mtime if p.exists() else None, str(config.IMPORTS))
 
 
+_BUILDERS = {"hotel_offers": _hotel_offers, "tour_offers": _tour_offers, "bookings": _bookings,
+             "supplier_reliability": _reliability, "price_vs_market": _price_vs_market}
+
+
+def build_snapshot():
+    """Bake only the fixed catalogue into the image. Uploaded rates stay dynamic."""
+    for name, build in _BUILDERS.items():
+        build().write_parquet(config.BUILD / f"analytics_{name}.parquet")
+
+
 def connection() -> duckdb.DuckDBPyConnection:
     """The locked, read-only analytical database (rebuilt when the imported-rates database changes)."""
     with _lock:
         if _db["con"] is not None and _db["stamp"] == _stamp():
             return _db["con"]
         con = duckdb.connect(":memory:")
-        if _db.get("store") is not store.get():          # the catalogue tables only change when the store is rebuilt
-            _db["frames"] = {"hotel_offers": _hotel_offers(), "tour_offers": _tour_offers(), "bookings": _bookings(),
-                             "supplier_reliability": _reliability(), "price_vs_market": _price_vs_market()}
+        if config.LOW_MEMORY:
+            con.execute("SET threads=1")
+            con.execute("SET memory_limit='64MB'")
+            con.execute("SET preserve_insertion_order=false")
+        elif _db.get("store") is not store.get():
+            _db["frames"] = {name: build() for name, build in _BUILDERS.items()}
             _db["store"] = store.get()
-        for name, df in _db["frames"].items():
+        for name, build in _BUILDERS.items():
+            snapshot = config.BUILD / f"analytics_{name}.parquet"
+            if config.LOW_MEMORY and snapshot.is_file():
+                con.execute(f"CREATE TABLE {name} AS SELECT * FROM read_parquet(?)", [str(snapshot)])
+                continue
+            df = build() if config.LOW_MEMORY else _db["frames"][name]
             if df.width == 0:
                 con.execute(f"CREATE TABLE {name} (empty INTEGER)")
                 continue
@@ -244,3 +262,7 @@ def query(sql: str, *params) -> list[dict]:
         return [dict(zip(cols, r)) for r in cur.fetchall()]
     finally:
         cur.close()
+
+
+if __name__ == "__main__":
+    build_snapshot()

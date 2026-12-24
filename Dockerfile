@@ -20,6 +20,9 @@ USER user
 ENV HOME=/home/user PYTHONUNBUFFERED=1 HF_HUB_DISABLE_TELEMETRY=1 PORT=7860
 WORKDIR /app/backend
 RUN python -m canon.pipeline
+RUN python -m canon.intelligence.data
 COPY --from=web /web/dist/ /app/frontend/dist/
+# Keep the full matcher at build time. Render's 512 MB worker serves its outputs.
+ENV CANON_LOW_MEMORY=1 POLARS_MAX_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MALLOC_ARENA_MAX=2
 EXPOSE 7860
 CMD ["sh", "-c", "exec python -m uvicorn canon.api.app:app --host 0.0.0.0 --port \"$PORT\""]

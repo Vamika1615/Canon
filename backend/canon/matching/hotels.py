@@ -206,6 +206,8 @@ def _embedder():
 def embed(texts: list[str]) -> np.ndarray | None:
     """MiniLM sentence embeddings (normalised). None if the model can't be loaded (feature becomes missing)."""
     try:
+        if config.LOW_MEMORY:
+            return None
         m = _embedder()
         return m.encode(texts, normalize_embeddings=True, batch_size=128, show_progress_bar=False)
     except Exception as e:                                   # offline first run: keep going without the feature

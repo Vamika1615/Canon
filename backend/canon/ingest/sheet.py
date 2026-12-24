@@ -111,6 +111,8 @@ def _model():
 
 @lru_cache
 def _encoder():
+    if config.LOW_MEMORY:
+        return None
     try:
         from sentence_transformers import SentenceTransformer
         return SentenceTransformer(config.EMBED_MODEL, cache_folder=str(config.MODELS), device="cpu")

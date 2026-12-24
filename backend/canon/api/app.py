@@ -38,6 +38,10 @@ app.include_router(labelling_router)
 def _warm_remix():
     """Compute the Remix catalogue, gaps and Connected Trip once at start, so no stage click waits on them."""
     if store.ready():
+        if config.LOW_MEMORY:
+            # Populate the shared store once before concurrent first requests.
+            store.get()
+            return
         remix.overview(remix.settings())
         remix_gaps.find()
         remix_trip.build()
