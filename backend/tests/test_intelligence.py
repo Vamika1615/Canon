@@ -130,7 +130,7 @@ def test_bad_requests():
     chat = c.post("/api/intelligence/chats").json()
     assert c.post(f"/api/intelligence/chats/{chat['id']}/messages", json={"text": "  "}).status_code == 400
     help_ = _done(_ask(c, chat["id"], "hello"))
-    assert "Which suppliers are consistently overpriced?" in help_["text"] and not help_["blocks"]
+    assert help_["text"].startswith("Hi!") and "Which suppliers are consistently overpriced?" in help_["followups"] and not help_["blocks"]
 
 
 # ------------------------------------------------------------------ with a model (a stand-in for the API)
@@ -196,3 +196,28 @@ def test_model_unavailable_falls_back_to_rules(monkeypatch):
     monkeypatch.setattr(agent, "_client", boom)
     m = _done(list(agent.turn(agent.new(), "Which suppliers are consistently overpriced?")))
     assert m["mode"] == "offline" and m["blocks"][0]["type"] == "table"
+
+
+def _turn(q):
+    from canon.intelligence import agent
+    agent.STREAM_DELAY = 0
+    c = agent.new()
+    return [e for e in agent.turn(c, q) if e["type"] == "done"][0]["message"]
+
+
+def test_small_talk_gets_a_short_reply_not_the_help_list():
+    for q, word in [("hi", "Hi"), ("hello there", "Hi"), ("bye", "Bye"), ("thanks!", "Glad")]:
+        m = _turn(q)
+        assert m["text"].startswith(word) and "Try one of these" not in m["text"] and not m["blocks"]
+
+
+def test_bundles_and_reliability_are_answered_from_data():
+    m = _turn("what bundles to buy?")
+    assert [b["type"] for b in m["blocks"]] == ["table", "table"] and "bookings" in m["text"]
+    r = _turn("can you generate a report for assessing the supplier reliability")
+    assert r["blocks"][0]["type"] == "download" and "honours" in r["text"]
+
+
+def test_unknown_question_says_so_and_offers_starting_points():
+    m = _turn("what's the weather in Dubai")
+    assert m["text"].startswith("I couldn't tie that") and m["followups"]

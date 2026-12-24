@@ -552,6 +552,110 @@ def supplier_profile(supplier: str, city_id: str | None = None) -> Result:
                   [SRC_EQUIV, SRC_OFFERS, SRC_PROMISE, SRC_LOG], {"supplier": sup["name"], "city": city_id})
 
 
+# ------------------------------------------------------------------ 8. reliability, and what is in demand
+def supplier_reliability(city_id: str | None = None, report: bool = False) -> Result:
+    """The Promise model per supplier and product, with each supplier's real booking outcomes in the log."""
+    cs = _cities(city_id)
+    ph = ",".join("?" * len(cs))
+    got = {(r["supplier"], r["product_type"]): r for r in data.query(f"""
+        SELECT supplier, product_type, count(*) attempts,
+               avg(CASE WHEN outcome = 'confirmed' THEN 1.0 ELSE 0 END) confirmed,
+               avg(CASE WHEN outcome = 'price_changed' THEN 1.0 ELSE 0 END) price_changed,
+               avg(CASE WHEN outcome = 'sold_out' THEN 1.0 ELSE 0 END) sold_out,
+               avg(CASE WHEN outcome = 'error' THEN 1.0 ELSE 0 END) error,
+               avg(final_inr / quoted_inr - 1) FILTER (WHERE outcome = 'price_changed') avg_jump
+        FROM bookings WHERE city IN ({ph}) AND product_type IN ('hotel', 'activity') GROUP BY ALL""", *cs)}
+    rows, facts = [], []
+    for sid, name in service.SUPPLIERS.items():
+        for prod, label in (("hotel", "Hotels"), ("activity", "Sightseeing")):
+            p = service.promise(sid, prod)
+            g = got.get((name, prod))
+            if not g:
+                continue
+            f = {"supplier": name, "product": label, "honour_rate": p.honour_rate, "ci_low": p.ci_low, "ci_high": p.ci_high,
+                 "attempts": g["attempts"], "price_changed": g["price_changed"], "sold_out": g["sold_out"], "error": g["error"],
+                 "avg_price_jump": g["avg_jump"]}
+            facts.append(f)
+            rows.append([name, label, p.honour_rate, f"{p.ci_low:.0%}–{p.ci_high:.0%}", g["attempts"], g["price_changed"], g["sold_out"],
+                         g["error"], g["avg_jump"]])
+    rows.sort(key=lambda r: (r[1], -r[2]))
+    hot = sorted((f for f in facts if f["product"] == "Hotels"), key=lambda f: -f["honour_rate"])
+    text = [f"Supplier reliability: the share of bookings each supplier honours at the quoted price (Canon's Promise model, fitted on "
+            f"every booking attempt in both cities to {ANCHOR.isoformat()}). The price-change, sold-out and error shares are from the "
+            f"{sum(f['attempts'] for f in facts):,} hotel and sightseeing attempts in {_cname(city_id)}.", ""]
+    if hot:
+        b, w = hot[0], hot[-1]
+        text += [f"- **Most reliable for hotels: {b['supplier']}**, honours {b['honour_rate']:.0%} (95% interval {b['ci_low']:.0%}–{b['ci_high']:.0%}).",
+                 f"- **Least reliable for hotels: {w['supplier']}**, honours {w['honour_rate']:.0%}; {w['price_changed']:.0%} of its attempts changed "
+                 f"price at booking (avg {pct(w['avg_price_jump'] or 0)}), {w['sold_out']:.0%} sold out and {w['error']:.0%} errored."]
+    act = sorted((f for f in facts if f["product"] == "Sightseeing"), key=lambda f: -f["honour_rate"])
+    if act:
+        text.append(f"- Sightseeing: {act[0]['supplier']} is the most reliable ({act[0]['honour_rate']:.0%}), {act[-1]['supplier']} the least "
+                    f"({act[-1]['honour_rate']:.0%}).")
+    blocks = [table("Supplier reliability", ["Supplier", "Product", "Honour rate", "95% interval", "Attempts", "Price changed", "Sold out",
+                                             "Error", "Avg price jump"], rows,
+                    {"Honour rate": "pct0", "Price changed": "pct0", "Sold out": "pct0", "Error": "pct0", "Avg price jump": "pct"}),
+              bar("Hotel bookings honoured", [f["supplier"] for f in hot], [f["honour_rate"] for f in hot], "pct0")]
+    if report:
+        md = [f"# Supplier reliability report: {_cname(city_id)}", "",
+              f"Prepared by Canon for TBO. Data as of {ANCHOR.isoformat()}. Suppliers and data are synthetic.", "", *text[2:], "",
+              "| Supplier | Product | Honour rate | 95% interval | Attempts | Price changed | Sold out | Error | Avg price jump |",
+              "|---|---|---|---|---|---|---|---|---|"]
+        for r in rows:
+            md.append(f"| {r[0]} | {r[1]} | {r[2]:.1%} | {r[3]} | {r[4]:,} | {r[5]:.1%} | {r[6]:.1%} | {r[7]:.1%} | "
+                      f"{'—' if r[8] is None else pct(r[8])} |")
+        md += ["", "## Method", "", "Honour rate = the Promise model's posterior mean share of booking attempts confirmed at the quoted price, "
+               "by supplier, product and lead time (shown at the default lead time). The outcome columns are the raw shares in the booking log."]
+        blocks.insert(0, save_file("\n".join(md), f"Canon_supplier_reliability_{city_id or 'all'}.md", "text/markdown"))
+        text.append("\nThe full report is ready to download.")
+    return Result({"suppliers": facts}, "\n".join(text), blocks, [SRC_PROMISE, SRC_LOG], {"city": city_id})
+
+
+def in_demand(city_id: str | None = None, limit: int = 8) -> Result:
+    """What TBO's agents book most (last 90 days vs the 90 before), and which reliable supplier sells it cheapest."""
+    cs = _cities(city_id)
+    ph = ",".join("?" * len(cs))
+    end = ANCHOR.isoformat()
+    honour = {n: service.promise(sid, "hotel").honour_rate for sid, n in service.SUPPLIERS.items()}
+    honour_a = {n: service.promise(sid, "activity").honour_rate for sid, n in service.SUPPLIERS.items()}
+    bar_h, bar_a = statistics.median(honour.values()), statistics.median(honour_a.values())
+    out = {}
+    for kind, ptype in (("hotel", "hotel"), ("tour", "activity")):
+        demand = data.query(f"""
+            SELECT product_name name, city,
+                   count(*) FILTER (WHERE ts > DATE '{end}' - INTERVAL 90 DAY) now,
+                   count(*) FILTER (WHERE ts <= DATE '{end}' - INTERVAL 90 DAY) before
+            FROM bookings WHERE product_type = ? AND outcome IN ('confirmed','price_changed') AND city IN ({ph}) AND product_name IS NOT NULL
+            GROUP BY ALL ORDER BY now DESC LIMIT {int(limit)}""", ptype, *cs)
+        rows = []
+        for d in demand:
+            if kind == "hotel":
+                offers = data.query("SELECT supplier, min(nightly_inr) p FROM hotel_offers WHERE hotel = ? AND city = ? GROUP BY 1", d["name"], d["city"])
+                ok = [o for o in offers if honour.get(o["supplier"], 0) >= bar_h] or offers
+            else:
+                offers = data.query("SELECT supplier, min(price_pp_inr) p FROM tour_offers WHERE attraction = ? AND city = ? GROUP BY 1", d["name"], d["city"])
+                ok = [o for o in offers if honour_a.get(o["supplier"], 0) >= bar_a] or offers
+            best = min(ok, key=lambda o: o["p"]) if ok else None
+            growth = (d["now"] / d["before"] - 1) if d["before"] else None
+            rows.append([d["name"], CITIES[d["city"]], d["now"], growth, best and best["supplier"], best and best["p"], len(offers)])
+        out[kind] = rows
+    text = [f"What TBO's agents book most in {_cname(city_id)} (confirmed bookings, last 90 days to {end}), with the cheapest supplier "
+            "among those at least as reliable as the median supplier:", ""]
+    for kind, label, unit in (("hotel", "Hotels", "per night from"), ("tour", "Sightseeing", "per person from")):
+        if out[kind]:
+            r = out[kind][0]
+            text.append(f"- **{label}**: {r[0]} leads with {r[2]} bookings" + (f" ({pct(r[3])} vs the 90 days before)" if r[3] is not None else "")
+                        + (f"; {r[4]} sells it cheapest among reliable suppliers, {unit} {inr(r[5])}." if r[4] else "."))
+    text += ["", "Canon doesn't assemble packages, and the booking log shows too few hotel-and-tour pairs booked together to say which "
+             "go together. These are the products in demand to buy or contract, with the supplier to buy them from."]
+    cols = ["Product", "City", "Bookings (90d)", "vs previous 90d", "Best reliable supplier", "Price from", "Suppliers"]
+    fmt = {"vs previous 90d": "pct", "Price from": "inr"}
+    blocks = [table("Most-booked hotels", cols, out["hotel"], fmt, "Price from = cheapest room per night."),
+              table("Most-booked sightseeing", cols, out["tour"], fmt, "Price from = cheapest option per person.")]
+    return Result({"hotels": out["hotel"], "tours": out["tour"], "reliability_bar": {"hotel": bar_h, "activity": bar_a}}, "\n".join(text),
+                  blocks, [SRC_LOG, SRC_OFFERS, SRC_PROMISE], {"city": city_id})
+
+
 # ------------------------------------------------------------------ the catalogue the model sees
 SPECS = [
     ("overpriced_suppliers", overpriced_suppliers, "Rank suppliers by how consistently they are priced above the market median for identical "
@@ -575,6 +679,12 @@ SPECS = [
      {"supplier": {"type": "string"}, "city": {"type": "string", "enum": list(CITIES)}}, []),
     ("draft_email", draft_email, "Draft an email to a supplier asking for better rates, with the rate review file (their rate and TBO's "
      "target; no competitor prices).", {"supplier": {"type": "string"}, "city": {"type": "string", "enum": list(CITIES)}}, ["supplier"]),
+    ("supplier_reliability", supplier_reliability, "Rank suppliers by reliability: the share of bookings honoured at the quoted price "
+     "(Promise model) and their price-change, sold-out and error rates. report=true also produces a downloadable report.",
+     {"city": {"type": "string", "enum": list(CITIES)}, "report": {"type": "boolean"}}, []),
+    ("in_demand", in_demand, "What agents book most (hotels and sightseeing, last 90 days vs the 90 before) and the cheapest supplier among the "
+     "reliable ones for each: what to buy or contract. Use for questions about bundles, what to buy or what is popular.",
+     {"city": {"type": "string", "enum": list(CITIES)}, "limit": {"type": "integer", "minimum": 1, "maximum": 30}}, []),
     ("run_sql", sql, "Run one read-only DuckDB SELECT over Canon's tables for anything the other tools don't cover. Max 200 rows.",
      {"query": {"type": "string", "description": "One SELECT or WITH ... SELECT"}}, ["query"]),
 ]
@@ -610,7 +720,8 @@ def validate(name: str, args) -> str | None:
         if k not in props:
             return f"unexpected {k}"
         p = props[k]
-        if p["type"] == "string" and not isinstance(v, str) or p["type"] == "integer" and not (isinstance(v, int) and not isinstance(v, bool)):
+        if p["type"] == "string" and not isinstance(v, str) or p["type"] == "integer" and not (isinstance(v, int) and not isinstance(v, bool)) \
+                or p["type"] == "boolean" and not isinstance(v, bool):
             return f"{k} must be a {p['type']}"
         if "enum" in p and v not in p["enum"]:
             return f"{k} must be one of {p['enum']}"

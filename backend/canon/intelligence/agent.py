@@ -119,6 +119,9 @@ def followups(tool: str, ctx: dict) -> list[str]:
         "supplier_report": [f"Draft an email requesting better rates from {s}" if s else "Where can TBO negotiate better rates?"],
         "draft_email": [f"Generate a negotiation brief for {s}", "Which suppliers are consistently overpriced?"],
         "run_sql": ["Which suppliers are consistently overpriced?"],
+        "supplier_reliability": ["Which suppliers are consistently overpriced?", "What should TBO buy? What's in demand?"],
+        "in_demand": [f"Where can TBO negotiate better rates{inn}?", "Which suppliers are most reliable?"],
+        "_start": ["Which suppliers are consistently overpriced?", "What should TBO buy? What's in demand?", "Generate a supplier reliability report"],
     }
     return [q for q in m.get(tool, []) if q][:3]
 
@@ -135,8 +138,20 @@ def _names_in(text: str) -> list[str]:
     return [n for _, n in sorted(hits)]
 
 
+SMALL_TALK = [
+    (r"^(hi+|hey+|hello+|hiya|good (morning|afternoon|evening)|namaste|yo)\b", "Hi! Ask me anything about TBO's suppliers, rates, "
+     "hotels, sightseeing or rate sheets. A few places to start are below."),
+    (r"^(thanks?|thank you|thx|ty|great|nice|cool|ok(ay)?|perfect)\b", "Glad that helped. Anything else you'd like to check?"),
+    (r"^(bye+|goodbye|see you|cya|that'?s all)\b", "Bye! Your conversation is saved on the left whenever you want to come back to it."),
+    (r"^(who|what) are you|what can you do|^help\b|how do(es)? (this|it) work", None),
+]
+
+
 def route(text: str, ctx: dict, has_attachment: bool) -> list[tuple[str, dict]]:
     t = text.lower().strip()
+    for pat, reply in SMALL_TALK:
+        if re.search(pat, t) and len(t.split()) <= 6:
+            return [("clarify", {"text": reply or HELP, "suggest": reply is not None})]
     names = _names_in(text)
     refers = bool(re.search(r"\b(this|that|the same) supplier\b|\b(them|they|their|it)\b", t))
     sup = names[0] if names else (ctx.get("supplier") if refers or not names else None)
@@ -150,6 +165,10 @@ def route(text: str, ctx: dict, has_attachment: bool) -> list[tuple[str, dict]]:
         if not sup:
             return [("clarify", {"text": "Which supplier should the email go to? For example: draft an email requesting better rates from Hornbill."})]
         return [("draft_email", {"supplier": sup, **c})]
+    if re.search(r"(reliab|honou?r|trustworth|dependab|sold[ -]?out|fail|cancel(l)?ed booking)", t):
+        return [("supplier_reliability", {**c, "report": bool(re.search(r"\b(report|download|document)\b", t))})]
+    if re.search(r"(bundle|package|what (to|should we|should i|can we) buy|in demand|popular|best[- ]?sell|most booked|top (hotels|tours|products))", t):
+        return [("in_demand", c)]
     if re.search(r"\b(report|brief)\b", t):
         one = sup if (names or re.search(r"\b(this|that) supplier\b|\bfor (them|it)\b", t)) else None
         return [("supplier_report", {**({"supplier": one} if one else {}), **c})]
@@ -194,12 +213,14 @@ def _stream_text(text: str):
 def _offline(chat: dict, text: str):
     plan = route(text, chat["context"], bool(chat.get("attachment")))
     if not plan:
-        yield from _stream_text(HELP)
-        return {"text": HELP, "blocks": [], "sources": [], "tool": None}
+        msg = ("I couldn't tie that to Canon's data. I can answer questions about suppliers' prices against the market, reliability, "
+               "what's in demand, price changes, rate sheets, reports and rate-request emails. Try one of these:")
+        yield from _stream_text(msg)
+        return {"text": msg, "blocks": [], "sources": [], "tool": "_start"}
     parts, blocks, sources, tool = [], [], [], None
     if plan[0][0] == "clarify":
         yield from _stream_text(plan[0][1]["text"])
-        return {"text": plan[0][1]["text"], "blocks": [], "sources": [], "tool": None}
+        return {"text": plan[0][1]["text"], "blocks": [], "sources": [], "tool": "_start" if plan[0][1].get("suggest") else None}
     for name, args in plan:
         yield {"type": "status", "text": _label(name)}
         r = T.call(name, args, _att(chat))
@@ -217,7 +238,7 @@ LABELS = {"overpriced_suppliers": "Comparing every supplier with the market", "n
           "compare_suppliers": "Comparing identical products", "supplier_profile": "Reading the supplier's data",
           "price_changes": "Checking price history", "latest_sheet": "Reading the latest rate sheet",
           "analyze_attachment": "Reading the attached sheet", "supplier_report": "Writing the report", "draft_email": "Drafting the email",
-          "run_sql": "Running a read-only query"}
+          "run_sql": "Running a read-only query", "supplier_reliability": "Reading reliability", "in_demand": "Ranking demand"}
 
 
 def _label(name: str) -> str:
@@ -239,6 +260,8 @@ How to answer:
 - Rate requests and emails to suppliers must never reveal another supplier's price; internal briefs may.
 - All supplier data is synthetic (fictional suppliers); money is INR unless a sheet's currency says otherwise.
 - Use run_sql only when no other tool answers the question; write DuckDB SQL against the tables below.
+- For greetings, thanks or goodbyes, reply in one friendly sentence without calling a tool. For "bundles" or "what to buy", use
+  in_demand: Canon doesn't assemble packages, so answer with what agents book most and the reliable supplier to buy it from.
 
 Tables (read-only):
 {schema}
@@ -344,6 +367,8 @@ def turn(chat: dict, text: str):
     if res["sources"]:
         yield {"type": "sources", "sources": res["sources"]}
     fu = followups(res["tool"], chat["context"]) if res["tool"] else []
+    if res["tool"] == "_start":
+        res["tool"] = None
     if fu:
         yield {"type": "followups", "items": fu}
     msg = {"role": "assistant", "text": res["text"], "blocks": res["blocks"], "sources": res["sources"], "followups": fu, "mode": mode,

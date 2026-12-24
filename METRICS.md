@@ -18,14 +18,14 @@ We call this set **held-out**, not blind: the model never trained on these famil
 
 | Entity | Slice | Precision | Recall | True pairs | False merges | Missed |
 |---|---|---|---|---|---|---|
-| hotel | all | 1.000 | 0.959 | 3264 | 0 | 133 |
+| hotel | all | 1.000 | 0.960 | 3264 | 0 | 130 |
 | hotel | held out | 1.000 | 0.974 | 269 | 0 | 7 |
-| hotel | trained on | 1.000 | 0.958 | 2995 | 0 | 126 |
-| room | all | 1.000 | 0.951 | 7929 | 0 | 391 |
+| hotel | trained on | 1.000 | 0.959 | 2995 | 0 | 123 |
+| room | all | 1.000 | 0.951 | 7929 | 0 | 385 |
 | room | held out | 1.000 | 0.959 | 631 | 0 | 26 |
 | activity | all | 1.000 | 1.000 | 226 | 0 | 0 |
 
-- Hotels: 1891 listings → 499 clusters (truth: 460 hotels; 48 in held-out families).
+- Hotels: 1891 listings → 498 clusters (truth: 460 hotels; 48 in held-out families).
 - Hard negatives (real same-brand hotels < 3 km apart): 0 of 217 wrongly merged. Only 0 of those pairs are held out (0 merged); the other 217 were scored out-of-fold, so the model never saw their labels.
 - Rooms: 6768 supplier room names; 0.7% mapped with confidence under 0.8.
 - Sightseeing: 296 listings → 122 variants (truth 122); attraction assignment 100.0%; 0 listing(s) kept apart for review because they don't say which option they sell.
@@ -33,9 +33,9 @@ We call this set **held-out**, not blind: the model never trained on these famil
 ## Routing
 
 - Candidate hotel pairs after blocking: 24,895; 3,367 scored above the gray-zone floor.
-- Auto-merged: 3,042 pairs. 322 pairs (9.6%) fell in the gray zone or were blocked; after grouping they become **77 review items** (one per pair of clusters, skipping pairs joined through stronger links).
+- Auto-merged: 3,042 pairs. 321 pairs (9.5%) fell in the gray zone or were blocked; after grouping they become **76 review items** (one per pair of clusters, skipping pairs joined through stronger links).
 - Never compared: 6 of 3,264 true twin pairs were dropped by blocking before scoring (counted as missed above).
-- LLM: off (every uncertain pair goes to the human queue). Share to LLM: 0.000; to humans: 0.096.
+- LLM: off (every uncertain pair goes to the human queue). Share to LLM: 0.000; to humans: 0.095.
 - Scores are out-of-fold, 5 folds grouped by hotel: every hotel's pairs were scored by a model that never saw that hotel's labels.
 - Thresholds: auto-merge p ≥ 0.9864, review p ≥ 0.3. The out-of-fold scores of trainable families (never held-out data) alone would have chosen 0.9864 and 0.3122; the policy floors (auto ≥ 0.90, review from 0.30) win when stricter. Validation precision at auto-merge 0.995, recall 0.936 (n = 20,898 out-of-fold pairs).
 
@@ -152,16 +152,16 @@ Suppliers write one hotel as "Hilton Garden Inn Dubai Deira" and "HGI Dubai Deir
 
 ## Mapping v2: room model, Rate DNA, tour model (all LightGBM or rules; 0 LLM tokens)
 
-**Rooms.** 52,500 room pairs inside predicted hotels (7,588 truly the same room); 44,995 blocked by never-merge rules (different stated tier, bed or view; one supplier lists both). Model scores are out-of-fold, grouped by hotel.
+**Rooms.** 52,524 room pairs inside predicted hotels (7,594 truly the same room); 45,013 blocked by never-merge rules (different stated tier, bed or view; one supplier lists both). Model scores are out-of-fold, grouped by hotel.
 
 | Room mapping | Precision | Recall | False merges | Missed |
 |---|---|---|---|---|
 | Parser alone | 1.000 | 0.993 | 0 | 50 |
-| Model alone (p ≥ 0.9) | 1.000 | 0.976 | 2 | 181 |
+| Model alone (p ≥ 0.9) | 1.000 | 0.976 | 2 | 180 |
 | **Parser + model (served)** | 1.000 | 0.993 | 0 | 50 |
 
 - Names the parser can't read (only the hotel's name, e.g. "RBR Room"): 14. Auto-attached by the model: 0; sent to a person with the model's pick: 13, and that pick is right for **13 of 13**.
-- Top signals: name_fuzz 83%, bed_rel 10%, tier_rel 5%, char_sim 0%. Scoring cost: 0.73 µs per pair on a laptop CPU.
+- Top signals: name_fuzz 83%, bed_rel 10%, tier_rel 6%, price_gap 0%. Scoring cost: 0.7 µs per pair on a laptop CPU.
 - Missed pairs left are rooms in hotels the hotel matcher split, plus unread names waiting for a person.
 
 **Rate DNA.** 11,144 offers (12 distinct rate texts) read from text alone: board 100.0%, refundable or not 100.0%, cancellation window 100.0% correct vs the feed's structured fields. Window stated in the text for 1,226 refundable offers; taken from the supplier contract for 3,792 ("Free Cancellation" with no window). The app prices offers on these read terms.
@@ -177,7 +177,7 @@ Suppliers write one hotel as "Hilton Garden Inn Dubai Deira" and "HGI Dubai Deir
 - New DNA fields: group (private / small group / shared), guide language, more time slots; "private car" now reads as a private hotel transfer.
 - Listings the rules kept apart: 1; auto-joined 1, sent to a person with the model's pick 0 (pick right: 1).
 - Top signals: title_fuzz 63%, level_price_gap 21%, pickup_rel 14%, option_rel 1%.
-- Speed: catalogue copied into 17,760 listings across cities: rules 62.8 ms and model 101 ms per 1,000 listings (51,000 pairs scored instead of 157,699,920).
+- Speed: catalogue copied into 17,760 listings across cities: rules 62.2 ms and model 93.7 ms per 1,000 listings (51,000 pairs scored instead of 157,699,920).
 
 Labels for training and scoring are the generator's answers; the same caveat as above applies (we wrote both sides).
 
