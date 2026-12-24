@@ -4,18 +4,21 @@
 
 TBO buys the same hotels and tours from many suppliers. Each supplier sends rate sheets in its own layout and names the same hotel and room its own way ("Hyatt Place", "HP", "HYATT PLACE DXB"; "HP SUP KG CV", "Superior Room, 1 King Bed"). Canon turns all of it into one catalogue:
 
-1. **Import any rate sheet** (Catalogue → Import sheets). CSV or Excel, in the layouts suppliers really send:
+1. **Import any rate sheet** (Import hotel sheet / Import sightseeing sheet on the Hotels and Sightseeing pages, or the home page). CSV or Excel, in the layouts suppliers really send:
    - **price grids**: a block per hotel, seasons across, Sun–Wed / Thu–Sat and SGL / DBL sub-columns, a room-code column, extra-guest columns, one tab per rate plan (base, "5 Nts+", "6% OFF"), several hotels per sheet, merged headers;
    - **one row per rate** (hotel, room, price columns found by their usual spellings);
    - **rotated grids** (rooms across, seasons down).
    
    The footnotes become terms: discount tiers ("1–4 nights 20%"), mark-up ("rates must be marked up 25%"), minimum-stay fees, the booking window.
 2. **Match it to what you already sell.** Each hotel is matched to the catalogue (Twin Finder's trained model when the sheet has a location; names, with short codes written out, when it doesn't), to a hotel an earlier sheet added (next year's sheet attaches to this year's hotel), or added as new. Each room maps by its code, its name, or tier + bed + view with the hotel's own name removed.
-3. **A person decides only what's uncertain** (Catalogue → Uncertain matches). Every decision is logged and can be undone. An import is a draft until you add it; removing it takes its hotels and rates back out.
-4. **One catalogue** (Catalogue → Hotels): the suppliers' feeds consolidated (1,267 listings → 312 hotels, look-alikes kept apart) plus everything imported. Hotels a sheet matched carry a **Sheet rates** badge, hotels only a sheet knows about are listed under the ranked ones, and a name search finds any hotel in the catalogue. A hotel's page shows supplier offers ranked on **True Price**, and a **Sheet rates** tab with every imported rate mapped onto its rooms.
+3. **A person decides only what's uncertain** (**Check matches** on the Hotels page for hotels, rooms and supplier listings; on the Sightseeing page for tours). Every decision is logged and can be undone. An import is a draft until you add it; removing it takes its hotels and rates back out.
+4. **One catalogue** (Hotels): the suppliers' feeds consolidated (1,267 listings → 312 hotels, look-alikes kept apart) plus everything imported. Hotels a sheet matched carry a **Sheet rates** badge, hotels only a sheet knows about are listed under the ranked ones, and a name search finds any hotel in the catalogue. A hotel's page shows supplier offers ranked on **True Price**, and a **Sheet rates** tab with every imported rate mapped onto its rooms.
 5. **A daily source with history** (`data/imports/rates.db`, SQLite): every upload also lands in two tables, `hotel_rates` and `sightseeing_rates`, one row per rate in the supplier's own words, stamped with the day. Nothing is overwritten; `GET /api/rates/hotels?city=paris&as_of=2027-01-10` (or `/tours`) gives what every supplier offered that day. Blank CSV templates in the common format are on the import pages. Schema: `backend/canon/catalogue/ratesdb.py`.
 
-**Then, because the catalogue knows exactly what is the same:** *Bundles* rebuilds a supplier's tour package from other suppliers' parts, cheaper for the agent and still profitable for TBO (4 of 30 packages pass every rule; 18 products agents search for that nobody sells).
+**Then, because the catalogue knows exactly what is the same:**
+
+- **Canon Intelligence** (Intelligence): a chat for TBO's procurement and contracting staff that answers from Canon's own data, never from guesses. Ask which suppliers are consistently overpriced, where TBO can negotiate, how two suppliers compare on identical rooms, which suppliers are most reliable, what agents book most, which hotels got more expensive, or what a supplier's latest sheet (or one you attach) looks like against the market. Answers come with tables, charts, sources, downloadable reports and rate-request emails that never reveal another supplier's price. It runs offline on rules; with an LLM key it uses Claude with the same read-only tools (plus read-only SQL over the catalogue).
+- **Supplier negotiation** (`/negotiate`): rates priced above the market for the identical product, the money at stake from the booking log, and a ready rate-request per supplier.
 
 Built for the TBO Tek hackathon, Track 2 (Multi-supplier Inventory), Dubai. The six catalogue suppliers are fictional and their data is **synthetic**; hotels and attractions are real (OpenStreetMap, Wikimedia, Wikipedia). Sheets you import are stored only on your machine, in `data/imports/` (not in git).
 
@@ -37,7 +40,7 @@ flowchart LR
   subgraph Out["What it enables"]
     T[Offers on True Price, failover to SAME twins only]
     V[Tours grouped by Variant DNA]
-    B[Bundles: cheaper rebuilds of packages]
+    B[Intelligence: overpricing, reliability,<br/>demand, reports, rate requests]
   end
   S --> L --> M --> R --> C
   F --> M
@@ -45,15 +48,16 @@ flowchart LR
   C --> T & V & B
 ```
 
-| Section | Pages |
+| Page | What's there |
 |---|---|
-| **Catalogue** | Import sheets · Hotels (86 listings → 20 hotels, True Price, Book both, sheet-added hotels, find any hotel) · Tours (Variant DNA) · Uncertain matches |
-| **Insights** | Supplier reliability (Promise model) · Business case and matching quality |
-| **Bundles** | Rebuild packages · New products · Approvals |
+| **Hotels** | the catalogue (86 listings → 20 hotels in the default search, True Price, sheet-added hotels, find any hotel) · Import hotel sheet · Check matches |
+| **Sightseeing** | tours grouped by Variant DNA · Import sightseeing sheet · Check matches |
+| **Intelligence** | Canon Intelligence chat, with history, attachments, tables, charts, reports and email drafts |
+| By URL | `/negotiate` Supplier negotiation · `/suppliers` Supplier reliability (Promise model) · `/results` business case and matching quality |
 
 Samples to try (synthetic, built by the pipeline): **Plover**, a two-tab price grid with five Dubai hotels (one by short code, one not in the catalogue), and **Weaver**, a 136-row flat sheet whose answer key scores the import (28/28 automatic hotel matches and 67/67 room mappings right).
 
-Docs: [DEMO.md](DEMO.md) · [VIDEO_SCRIPT.md](VIDEO_SCRIPT.md) · [QA.md](QA.md) · [METRICS.md](METRICS.md) · [DATA.md](DATA.md) · [PROGRESS.md](PROGRESS.md).
+Docs: [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md) · [METRICS.md](METRICS.md) · [DATA.md](DATA.md).
 
 ## Run it
 
@@ -79,7 +83,7 @@ py start.py
 
 **macOS + LightGBM:** if `lightgbm` fails to import, run `brew install libomp`. `start.py` also tries an automatic venv-only fallback that uses the libomp bundled with scikit-learn.
 
-**LLM (optional):** set `LLM_API_KEY` (and optionally `LLM_MODEL`, default `anthropic/claude-haiku-5-5`). Without a key, everything still runs: gray-zone pairs go to the human review queue, extraction is rules-only, and diff sentences use templates. The badge at the top right of every page shows which mode is active.
+**LLM (optional):** set `LLM_API_KEY` (and optionally `LLM_MODEL`, default `anthropic/claude-haiku-5-5`). Without a key, everything still runs: gray-zone pairs go to the human review queue, extraction is rules-only, diff sentences use templates, and Canon Intelligence answers with its offline rules (the chat box shows "Offline rules"). The badge at the top right of every page shows which mode is active.
 
 ## Data provenance and licences
 
